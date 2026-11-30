@@ -2,7 +2,7 @@
 // una hoja por tablero con su diagrama 2D y la tabla de piezas.
 // El diagrama se dibuja como vectores (no depende de lo que haya en pantalla).
 import { maskRut } from './rut'
-import { analizarSobrante } from './optimizador'
+import { analizarSobrante, describirForma } from './optimizador'
 import { etapasDeCorte } from './etapas'
 
 const COLORES = ['#4a9eff', '#34d399', '#fbbf24', '#f87171', '#a78bfa', '#22d3ee', '#fb923c', '#86efac', '#f472b6', '#67e8f9']
@@ -92,12 +92,19 @@ export async function generarPdfOrden(venta) {
       y = pdf.lastAutoTable.finalY + 8
       if (y + 30 > pageH - 18) { pdf.addPage(); y = 20 }
       pdf.setFont('helvetica', 'bold'); pdf.setFontSize(10); oscuro(); pdf.text('PIEZAS SOLICITADAS', margin, y)
+      const conForma = piezas.some(p => p.circular)
       autoTable(pdf, {
         ...estiloTabla, startY: y + 3, theme: 'striped',
-        head: [['No.', 'Cant.', 'Nombre pieza', 'Largo (cm)', 'Ancho (cm)']],
-        body: piezas.map((p, i) => [i + 1, p.cantidad, p.nombre || '—', p.largo, p.ancho]),
-        columnStyles: { 0: { cellWidth: 14 }, 1: { cellWidth: 16 }, 3: { halign: 'right' }, 4: { halign: 'right' } },
+        head: [['No.', 'Cant.', ...(conForma ? ['Forma'] : []), 'Nombre pieza', 'Largo (cm)', 'Ancho (cm)']],
+        body: piezas.map((p, i) => [i + 1, p.cantidad, ...(conForma ? [describirForma(p)] : []), p.nombre || '—', p.largo, p.ancho]),
+        columnStyles: conForma
+          ? { 0: { cellWidth: 14 }, 1: { cellWidth: 16 }, 4: { halign: 'right' }, 5: { halign: 'right' } }
+          : { 0: { cellWidth: 14 }, 1: { cellWidth: 16 }, 3: { halign: 'right' }, 4: { halign: 'right' } },
       })
+      if (conForma) {
+        pdf.setFontSize(8); pdf.setFont('helvetica', 'normal'); gris()
+        pdf.text('En los cortes circulares, el largo y el ancho son el cuadrado donde se corta el círculo (2 cm más que el diámetro).', margin, pdf.lastAutoTable.finalY + 5)
+      }
     }
 
     c.planchas.forEach((tablero, pi) => {
@@ -125,9 +132,15 @@ export async function generarPdfOrden(venta) {
         const x = ox + p.x * k, yy = oy + p.y * k, w = p.w * k, h = p.h * k
         pdf.setFillColor(255, 255, 255); pdf.setDrawColor(...color); pdf.setLineWidth(0.5)
         pdf.rect(x, yy, w, h, 'FD')
+        if (p.circular) {
+          // Relleno suave del mismo color (mezclado con blanco) y borde del color de la pieza
+          const suave = color.map(v => Math.round(v * 0.2 + 255 * 0.8))
+          pdf.setFillColor(...suave); pdf.setDrawColor(...color); pdf.setLineWidth(0.4)
+          pdf.circle(x + w / 2, yy + h / 2, ((p.diametro ?? p.w - 2) / 2) * k, 'FD')
+        }
         if (w > 14 && h > 6) {
           pdf.setFont('helvetica', 'normal'); pdf.setFontSize(Math.max(5, Math.min(8, Math.min(w, h) * 0.35))); pdf.setTextColor(85, 85, 85)
-          const texto = `${p.w}x${p.h}`
+          const texto = p.circular ? `Ø${p.diametro ?? p.w - 2} (${p.w}x${p.h})` : `${p.w}x${p.h}`
           if (p.nombre && h > 10) {
             pdf.text(String(p.nombre).slice(0, 18), x + w / 2, yy + h / 2 - 1, { align: 'center' })
             pdf.text(texto, x + w / 2, yy + h / 2 + 2.6, { align: 'center' })
@@ -142,23 +155,26 @@ export async function generarPdfOrden(venta) {
       const grupos = new Map()
       tablero.cortes.forEach(p => {
         const largo = p.largo ?? p.w, ancho = p.ancho ?? p.h
-        const clave = `${largo}x${ancho}x${p.colorIdx}`
+        const clave = `${largo}x${ancho}x${p.colorIdx}x${p.circular ? 'c' : 'r'}`
         const g = grupos.get(clave)
         if (g) g.cantidad += 1
-        else grupos.set(clave, { cantidad: 1, largo, ancho, colorIdx: p.colorIdx })
+        else grupos.set(clave, { cantidad: 1, largo, ancho, colorIdx: p.colorIdx, circular: p.circular, diametro: p.diametro })
       })
+      const conFormaTablero = [...grupos.values()].some(g => g.circular)
       autoTable(pdf, {
         ...estiloTabla, startY: oy + iH + 6, theme: 'grid', tableWidth: pageW - margin * 2,
-        head: [['', 'Cant.', 'Largo (cm)', 'Ancho (cm)']],
-        body: [...grupos.values()].map(g => Object.assign(['', g.cantidad, g.largo, g.ancho], { colorIdx: g.colorIdx })),
-        foot: [['', tablero.cortes.length, 'Total de piezas en este tablero', '']],
+        head: [['', 'Cant.', ...(conFormaTablero ? ['Forma'] : []), 'Largo (cm)', 'Ancho (cm)']],
+        body: [...grupos.values()].map(g => Object.assign(['', g.cantidad, ...(conFormaTablero ? [describirForma(g)] : []), g.largo, g.ancho], { colorIdx: g.colorIdx })),
+        foot: [['', tablero.cortes.length, 'Total de piezas en este tablero', ...(conFormaTablero ? ['', ''] : [''])]],
         footStyles: { fillColor: [236, 238, 242], textColor: [31, 41, 55], fontStyle: 'bold' },
         didParseCell: (data) => {
           if (data.section === 'body' && data.column.index === 0 && data.row.raw?.colorIdx !== undefined) {
             data.cell.styles.fillColor = rgb(COLORES[data.row.raw.colorIdx % COLORES.length])
           }
         },
-        columnStyles: { 0: { cellWidth: 8 }, 1: { cellWidth: 22, halign: 'center' }, 2: { halign: 'right' }, 3: { halign: 'right' } },
+        columnStyles: conFormaTablero
+          ? { 0: { cellWidth: 8 }, 1: { cellWidth: 22, halign: 'center' }, 3: { halign: 'right' }, 4: { halign: 'right' } }
+          : { 0: { cellWidth: 8 }, 1: { cellWidth: 22, halign: 'center' }, 2: { halign: 'right' }, 3: { halign: 'right' } },
       })
     })
   }

@@ -12,3 +12,6 @@
 
 ## Fase 21 – PDF de la orden al terminar el flujo (en rama)
 - Botón "Descargar PDF de la orden" en la pantalla final de Nueva orden (src/lib/pdfOrden.js). Con y sin cortes, aprobada o en espera.
+
+## Fase 23 – Corte circular (en rama, sin desplegar)
+- Opción "¿Quiere corte circular?" en el editor: filas con cantidad y diámetro (40 a 150 cm); se corta dentro de un cuadrado +2 cm. Visible en plano 2D, tablas y PDF.

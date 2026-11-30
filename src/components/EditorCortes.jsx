@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect, Fragment } from 'react'
-import { calcularDistribucion, analizarSobrante, evaluarMedidaMinima, KERF, CORTE_MIN_LADO, CORTE_MIN_LARGO, PLANCHA_W_DEFAULT, PLANCHA_H_DEFAULT } from '../lib/optimizador'
+import { calcularDistribucion, analizarSobrante, evaluarMedidaMinima, evaluarDiametro, piezaCircular, ladoCuadrado, describirForma, KERF, CORTE_MIN_LADO, CORTE_MIN_LARGO, CIRCULO_MIN, CIRCULO_MAX, MENSAJE_DIAMETRO, PLANCHA_W_DEFAULT, PLANCHA_H_DEFAULT } from '../lib/optimizador'
 import { maskRut } from '../lib/rut'
 import { etapasDeCorte } from '../lib/etapas'
 import CalculandoCortes from './CalculandoCortes'
@@ -11,6 +11,7 @@ const esperar = (ms) => new Promise(resolver => setTimeout(resolver, ms))
 const COLORES = ['#4a9eff', '#34d399', '#fbbf24', '#f87171', '#a78bfa', '#22d3ee', '#fb923c', '#86efac', '#f472b6', '#67e8f9']
 const FILAS_INICIALES = 8
 const filaVacia = () => ({ cantidad: '', nombre: '', largo: '', ancho: '' })
+const circuloVacio = () => ({ cantidad: '', nombre: '', diametro: '' })
 
 function DiagramaPlancha({ plancha, escala, planchaW, planchaH }) {
   const W = planchaW * escala
@@ -41,16 +42,22 @@ function DiagramaPlancha({ plancha, escala, planchaW, planchaH }) {
             display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center',
             overflow: 'hidden', boxSizing: 'border-box'
           }}>
+            {/* Corte circular: el círculo ocupa el cuadrado menos 1 cm de margen por lado */}
+            {c.circular && (
+              <svg viewBox={`0 0 ${c.w} ${c.h}`} preserveAspectRatio="none" style={{ position: 'absolute', inset: 0, width: '100%', height: '100%' }} aria-hidden="true">
+                <circle cx={c.w / 2} cy={c.h / 2} r={(c.diametro ?? c.w - 2) / 2} fill={`${color}33`} stroke={color} strokeWidth={0.7} />
+              </svg>
+            )}
             {cw > 25 && ch > 18 && (
               <>
                 {/* El nombre solo se muestra si la persona lo escribió; no se inventan etiquetas como "P1" */}
                 {c.nombre && (
-                  <span style={{ fontSize: Math.min(cw, ch) * 0.15 > 11 ? 11 : Math.min(cw, ch) * 0.15, color: '#222', fontWeight: '600', lineHeight: 1.2, textAlign: 'center', padding: '0 2px' }}>
+                  <span style={{ position: 'relative', fontSize: Math.min(cw, ch) * 0.15 > 11 ? 11 : Math.min(cw, ch) * 0.15, color: '#222', fontWeight: '600', lineHeight: 1.2, textAlign: 'center', padding: '0 2px' }}>
                     {c.nombre}
                   </span>
                 )}
-                <span style={{ fontSize: Math.min(cw, ch) * 0.12 > 9 ? 9 : Math.min(cw, ch) * 0.12, color: '#555', lineHeight: 1.2 }}>
-                  {c.w}×{c.h}cm
+                <span style={{ position: 'relative', fontSize: Math.min(cw, ch) * 0.12 > 9 ? 9 : Math.min(cw, ch) * 0.12, color: '#555', lineHeight: 1.2 }}>
+                  {c.circular ? `Ø${c.diametro ?? c.w - 2} · □${c.w}` : `${c.w}×${c.h}cm`}
                 </span>
               </>
             )}
@@ -73,9 +80,19 @@ const btnPrimario = { background: 'var(--primary)', color: '#fff', border: 'none
 //  - Como visor de un proyecto guardado se usa con `soloLectura`.
 export default function EditorCortes({ cliente, plancha, inicial, soloLectura = false, onConfirmar, onSinCortes, onVolver, onCambioPiezas, textoConfirmar = 'Continuar →' }) {
   const [piezas, setPiezas] = useState(() => {
-    const base = inicial?.piezas ?? []
+    const base = (inicial?.piezas ?? []).filter(p => !p.circular)
     return [...base, ...Array.from({ length: Math.max(0, FILAS_INICIALES - base.length) }, filaVacia)]
   })
+  // Corte circular (opcional): cada fila es un círculo que se corta dentro de un cuadrado 2 cm más grande
+  const [quiereCirculo, setQuiereCirculo] = useState(() => (inicial?.piezas ?? []).some(p => p.circular))
+  const [circulos, setCirculos] = useState(() => {
+    const guardados = (inicial?.piezas ?? []).filter(p => p.circular)
+      .map(p => ({ cantidad: String(p.cantidad ?? ''), nombre: p.nombre ?? '', diametro: String(p.diametro ?? '') }))
+    return guardados.length > 0 ? guardados : [circuloVacio()]
+  })
+  const circRef = useRef(null)
+  const focoPendienteCirc = useRef(null)
+  const [enfoqueCirc, setEnfoqueCirc] = useState(null) // casilla del diámetro en foco
   const [dimensiones] = useState(inicial?.dims ?? { w: PLANCHA_W_DEFAULT, h: PLANCHA_H_DEFAULT })
   const [resultado, setResultado] = useState(inicial?.planchas ?? null)
   const [vista, setVista] = useState(inicial?.planchas ? 'resultado' : 'piezas')
@@ -97,10 +114,24 @@ export default function EditorCortes({ cliente, plancha, inicial, soloLectura = 
     return () => { montado.current = false }
   }, [])
 
+  // Filas de círculos con algo escrito, en el formato de las piezas (el cuadrado va como largo y ancho)
+  const circulosEscritos = quiereCirculo
+    ? circulos.filter(c => c.cantidad || c.nombre || c.diametro).map(c => ({
+        cantidad: c.cantidad, nombre: c.nombre, circular: true, diametro: c.diametro,
+        largo: Number.isFinite(parseFloat(c.diametro)) ? String(ladoCuadrado(c.diametro)) : '',
+        ancho: Number.isFinite(parseFloat(c.diametro)) ? String(ladoCuadrado(c.diametro)) : '',
+      }))
+    : []
   // Avisa las piezas tal como se van escribiendo (la venta las guarda como borrador)
-  useEffect(() => { onCambioPiezas?.(piezas) }, [piezas]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { onCambioPiezas?.([...piezas, ...circulosEscritos]) }, [piezas, circulos, quiereCirculo]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const piezasValidas = piezas.filter(p => p.cantidad && p.largo && p.ancho)
+  // Círculos completos y dentro del rango permitido; con las piezas rectangulares forman lo que se guarda en el proyecto
+  const circulosListos = quiereCirculo ? circulos.filter(c => c.cantidad && c.diametro && !evaluarDiametro(c.diametro).invalido) : []
+  const piezasGuardables = [
+    ...piezasValidas,
+    ...circulosListos.map(c => piezaCircular({ cantidad: parseInt(c.cantidad), nombre: c.nombre, diametro: c.diametro })),
+  ]
 
   // El texto rojo de seguridad se calcula con las piezas de ahora: desaparece apenas ninguna queda bajo el mínimo
   // (porque se corrigió la medida, se borró el dato, se eliminó la fila o se reinició)
@@ -126,6 +157,53 @@ export default function EditorCortes({ cliente, plancha, inicial, soloLectura = 
     // Si es la única fila, no se puede quitar: se deja vacía (reiniciada)
     if (piezas.length <= 1) { setPiezas([filaVacia()]); return }
     setPiezas(piezas.filter((_, idx) => idx !== i))
+  }
+
+  function actualizarCirculo(i, campo, valor) {
+    const nuevos = [...circulos]
+    nuevos[i] = { ...nuevos[i], [campo]: valor }
+    setCirculos(nuevos)
+  }
+  function agregarCirculo() { setCirculos([...circulos, circuloVacio()]) }
+  function eliminarCirculo(i) {
+    // Si es la única fila, no se quita: se deja vacía (reiniciada)
+    if (circulos.length <= 1) { setCirculos([circuloVacio()]); return }
+    setCirculos(circulos.filter((_, idx) => idx !== i))
+  }
+  function enfocarCirculo(fila, campo) {
+    const el = circRef.current?.querySelector(`input[data-fila="${fila}"][data-campo="${campo}"]`)
+    if (!el) return false
+    el.focus()
+    el.select?.()
+    return true
+  }
+  // Al agregar una fila con Enter, el cursor pasa a su casilla de cantidad
+  useEffect(() => {
+    if (!focoPendienteCirc.current) return
+    const { fila, campo } = focoPendienteCirc.current
+    focoPendienteCirc.current = null
+    enfocarCirculo(fila, campo)
+  }, [circulos.length])
+  // Mismo recorrido que la tabla de piezas: Enter avanza cantidad → diámetro y de ahí a la fila siguiente
+  // (el nombre y el borrado no forman parte del recorrido). Enter nunca borra ni envía nada.
+  function alTeclearCirculo(e, fila, campo, bloqueadas) {
+    if (e.key === 'Enter') {
+      e.preventDefault()
+      if (e.nativeEvent?.isComposing) return
+      if (campo === 'cantidad') { enfocarCirculo(fila, 'diametro'); return }
+      if (fila < circulos.length - 1) { enfocarCirculo(fila + 1, 'cantidad'); return }
+      const c = circulos[fila]
+      if (c.cantidad && c.diametro) {
+        focoPendienteCirc.current = { fila: fila + 1, campo: 'cantidad' }
+        agregarCirculo()
+      }
+      return
+    }
+    if (bloqueadas.includes(e.key)) e.preventDefault()
+  }
+  function elegirCirculo(si) {
+    setQuiereCirculo(si)
+    if (si) setTimeout(() => enfocarCirculo(0, 'cantidad'), 60)
   }
 
   function enfocar(fila, campo) {
@@ -196,7 +274,14 @@ export default function EditorCortes({ cliente, plancha, inicial, soloLectura = 
       return
     }
     setBloqueadoPorSeguridad(false)
-    if (piezasValidas.length === 0) { setError('Ingresa al menos una pieza con cantidad, largo y ancho'); return }
+    // Corte circular: el diámetro debe estar entre 40 y 150 cm
+    const circuloFuera = quiereCirculo ? circulos.findIndex(c => evaluarDiametro(c.diametro).invalido) : -1
+    if (circuloFuera >= 0) {
+      setError(`Corte circular, fila ${circuloFuera + 1}: ${MENSAJE_DIAMETRO}.`)
+      enfocarCirculo(circuloFuera, 'diametro')
+      return
+    }
+    if (piezasValidas.length === 0 && circulosListos.length === 0) { setError('Ingresa al menos una pieza con cantidad, largo y ancho, o un corte circular con cantidad y diámetro'); return }
     const { w: W, h: H } = dimensiones
     for (const p of piezasValidas) {
       const l = parseFloat(p.largo)
@@ -210,12 +295,16 @@ export default function EditorCortes({ cliente, plancha, inicial, soloLectura = 
         return
       }
     }
-    const cortesValidos = piezasValidas.map(p => ({
-      largo: parseFloat(p.largo),
-      ancho: parseFloat(p.ancho),
-      cantidad: parseInt(p.cantidad),
-      nombre: p.nombre
-    }))
+    const cortesValidos = [
+      ...piezasValidas.map(p => ({
+        largo: parseFloat(p.largo),
+        ancho: parseFloat(p.ancho),
+        cantidad: parseInt(p.cantidad),
+        nombre: p.nombre
+      })),
+      // Cada círculo entra al optimizador como su cuadrado (diámetro + 2 cm), marcado como circular
+      ...circulosListos.map(c => piezaCircular({ cantidad: parseInt(c.cantidad), nombre: c.nombre, diametro: c.diametro })),
+    ]
 
     // Se muestra la sierra y se deja que la pantalla la dibuje ANTES de empezar el cálculo,
     // que puede ser pesado y bloquear la página unos instantes.
@@ -323,12 +412,20 @@ export default function EditorCortes({ cliente, plancha, inicial, soloLectura = 
       }
 
       titulo('PIEZAS SOLICITADAS')
+      // Con cortes circulares se agrega la columna "Forma"; si no hay, la tabla queda como siempre
+      const conForma = piezasGuardables.some(p => p.circular)
       autoTable(pdf, {
         ...estiloTabla, startY: y, theme: 'striped',
-        head: [['No.', 'Cant.', 'Nombre pieza', 'Largo (cm)', 'Ancho (cm)']],
-        body: piezasValidas.map((p, i) => [i + 1, p.cantidad, p.nombre || '—', p.largo, p.ancho]),
-        columnStyles: { 0: { cellWidth: 14 }, 1: { cellWidth: 16 }, 3: { halign: 'right' }, 4: { halign: 'right' } },
+        head: [['No.', 'Cant.', ...(conForma ? ['Forma'] : []), 'Nombre pieza', 'Largo (cm)', 'Ancho (cm)']],
+        body: piezasGuardables.map((p, i) => [i + 1, p.cantidad, ...(conForma ? [describirForma(p)] : []), p.nombre || '—', p.largo, p.ancho]),
+        columnStyles: conForma
+          ? { 0: { cellWidth: 14 }, 1: { cellWidth: 16 }, 4: { halign: 'right' }, 5: { halign: 'right' } }
+          : { 0: { cellWidth: 14 }, 1: { cellWidth: 16 }, 3: { halign: 'right' }, 4: { halign: 'right' } },
       })
+      if (conForma) {
+        pdf.setFontSize(8); pdf.setFont('helvetica', 'normal'); pdf.setTextColor(107, 114, 128)
+        pdf.text('En los cortes circulares, el largo y el ancho son el cuadrado donde se corta el círculo (2 cm más que el diámetro).', margin, pdf.lastAutoTable.finalY + 5)
+      }
 
       // ── Una hoja por tablero: diagrama en 2D y la tabla con los cortes de ese tablero ──
       if (resultado && diagramaRef.current) {
@@ -368,21 +465,24 @@ export default function EditorCortes({ cliente, plancha, inicial, soloLectura = 
           const grupos = new Map()
           tablero.cortes.forEach(c => {
             const largo = c.largo ?? c.w, ancho = c.ancho ?? c.h
-            const clave = `${largo}x${ancho}x${c.colorIdx}`
+            const clave = `${largo}x${ancho}x${c.colorIdx}x${c.circular ? 'c' : 'r'}`
             const g = grupos.get(clave)
             if (g) g.cantidad += 1
-            else grupos.set(clave, { cantidad: 1, largo, ancho, colorIdx: c.colorIdx })
+            else grupos.set(clave, { cantidad: 1, largo, ancho, colorIdx: c.colorIdx, circular: c.circular, diametro: c.diametro })
           })
           const filasTablero = [...grupos.values()]
+          const conFormaTablero = filasTablero.some(g => g.circular)
           autoTable(pdf, {
             ...estiloTabla, styles: { ...estiloTabla.styles, fontSize: 9, cellPadding: 1.6 },
             startY: finDiagrama + 6, theme: 'grid', tableWidth: anchoTabla,
-            head: [['', 'Cant.', 'Largo (cm)', 'Ancho (cm)']],
-            body: filasTablero.map(g => Object.assign(['', g.cantidad, g.largo, g.ancho], { colorIdx: g.colorIdx })),
-            foot: [['', tablero.cortes.length, 'Total de piezas en este tablero', '']],
+            head: [['', 'Cant.', ...(conFormaTablero ? ['Forma'] : []), 'Largo (cm)', 'Ancho (cm)']],
+            body: filasTablero.map(g => Object.assign(['', g.cantidad, ...(conFormaTablero ? [describirForma(g)] : []), g.largo, g.ancho], { colorIdx: g.colorIdx })),
+            foot: [['', tablero.cortes.length, 'Total de piezas en este tablero', ...(conFormaTablero ? ['', ''] : [''])]],
             footStyles: { fillColor: [236, 238, 242], textColor: [31, 41, 55], fontStyle: 'bold' },
             didParseCell: pintarColor,
-            columnStyles: { 0: { cellWidth: 8 }, 1: { cellWidth: 22, halign: 'center' }, 2: { halign: 'right' }, 3: { halign: 'right' } },
+            columnStyles: conFormaTablero
+              ? { 0: { cellWidth: 8 }, 1: { cellWidth: 22, halign: 'center' }, 3: { halign: 'right' }, 4: { halign: 'right' } }
+              : { 0: { cellWidth: 8 }, 1: { cellWidth: 22, halign: 'center' }, 2: { halign: 'right' }, 3: { halign: 'right' } },
           })
         }
       }
@@ -533,6 +633,98 @@ export default function EditorCortes({ cliente, plancha, inicial, soloLectura = 
           style={{ background: 'transparent', border: '1px dashed var(--border)', color: 'var(--text3)', borderRadius: '8px', padding: '8px 16px', fontSize: '12px', marginTop: '10px', cursor: 'pointer', width: '100%' }}>
           + Agregar fila
         </button>
+        {/* Corte circular (opcional) */}
+        <div style={{ marginTop: '22px', borderTop: '1px dashed var(--border)', paddingTop: '18px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '14px', flexWrap: 'wrap' }}>
+            <div style={{ flex: 1, minWidth: '240px' }}>
+              <h4 style={{ fontSize: '14px', fontWeight: 600, marginBottom: '3px' }}>⭕ ¿El cliente quiere un corte circular?</h4>
+              <p style={{ fontSize: '12px', color: 'var(--text3)', lineHeight: 1.5 }}>
+                Opcional. El círculo se corta dentro de un cuadrado <strong>2 cm más grande</strong>: uno de 50 cm sale de un cuadrado de 52 × 52 cm.
+                Diámetro de {CIRCULO_MIN} a {CIRCULO_MAX} cm (cuadrado de {ladoCuadrado(CIRCULO_MIN)} a {ladoCuadrado(CIRCULO_MAX)} cm).
+              </p>
+            </div>
+            <div className={`seg${quiereCirculo ? ' segundo' : ''}`} role="group" aria-label="¿Quiere corte circular?" style={{ marginBottom: 0 }}>
+              <span className="indicador" aria-hidden="true" />
+              <button type="button" className={!quiereCirculo ? 'activo' : ''} aria-pressed={!quiereCirculo} onClick={() => elegirCirculo(false)}>No</button>
+              <button type="button" className={quiereCirculo ? 'activo' : ''} aria-pressed={quiereCirculo} onClick={() => elegirCirculo(true)}>Sí</button>
+            </div>
+          </div>
+
+          {quiereCirculo && (
+            <div className="entrada" style={{ marginTop: '14px' }}>
+              <div style={{ overflowX: 'auto' }}>
+                <table ref={circRef} style={{ width: '100%', borderCollapse: 'collapse', fontSize: '13px' }}>
+                  <thead>
+                    <tr style={{ background: 'var(--bg3)' }}>
+                      {['No.', 'Cant. Piezas *', 'Diámetro (cm) *', 'Cuadrado (cm)', 'Nombre pieza', ''].map(h => (
+                        <th key={h} style={{ padding: '10px 12px', textAlign: 'left', fontSize: '11px', color: 'var(--text3)', textTransform: 'uppercase', letterSpacing: '.04em', fontWeight: '500', borderBottom: '1px solid var(--border)' }}>{h}</th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {circulos.map((c, i) => {
+                      const ev = evaluarDiametro(c.diametro)
+                      // Mientras se escribe un número corto (el "5" de "50") no se pinta de rojo hasta salir de la casilla
+                      const escribiendo = enfoqueCirc?.fila === i && enfoqueCirc?.tecleado && parseFloat(c.diametro) < CIRCULO_MIN
+                      const rojo = ev.invalido && !escribiendo
+                      const lado = Number.isFinite(parseFloat(c.diametro)) ? ladoCuadrado(c.diametro) : null
+                      return (
+                        <Fragment key={i}>
+                          <tr style={{ borderBottom: rojo ? 'none' : '1px solid var(--border)', background: i % 2 === 0 ? 'transparent' : 'rgba(15,23,42,0.03)' }}>
+                            <td style={{ padding: '8px 12px', color: 'var(--text3)', fontSize: '12px' }}>{i + 1}</td>
+                            <td style={{ padding: '6px 8px' }}>
+                              <input type="number" min="1" value={c.cantidad} data-fila={i} data-campo="cantidad"
+                                onChange={e => actualizarCirculo(i, 'cantidad', e.target.value.replace(/[^0-9]/g, ''))}
+                                onKeyDown={e => alTeclearCirculo(e, i, 'cantidad', ['e', 'E', '+', '-', '.'])}
+                                style={{ width: '70px', padding: '6px 8px', fontSize: '12px' }} />
+                            </td>
+                            <td style={{ padding: '6px 8px' }}>
+                              <input type="number" min={CIRCULO_MIN} max={CIRCULO_MAX} value={c.diametro} data-fila={i} data-campo="diametro"
+                                onChange={e => { setEnfoqueCirc(f => (f ? { ...f, tecleado: true } : f)); actualizarCirculo(i, 'diametro', e.target.value.replace(/[^0-9.]/g, '')) }}
+                                onKeyDown={e => alTeclearCirculo(e, i, 'diametro', ['e', 'E', '+', '-'])}
+                                onFocus={() => setEnfoqueCirc({ fila: i, tecleado: false })} onBlur={() => setEnfoqueCirc(null)}
+                                aria-invalid={rojo}
+                                placeholder="cm"
+                                style={{ width: '90px', padding: '6px 8px', fontSize: '12px', ...(rojo ? { borderColor: 'var(--red)', background: 'var(--red-soft)', color: 'var(--red)' } : {}) }} />
+                            </td>
+                            <td style={{ padding: '6px 12px', fontSize: '12px', color: lado && !ev.invalido ? 'var(--text1)' : 'var(--text3)', whiteSpace: 'nowrap' }}>
+                              {lado && !ev.invalido ? `□ ${lado} × ${lado}` : '—'}
+                            </td>
+                            <td style={{ padding: '6px 8px' }}>
+                              <input type="text" value={c.nombre} data-fila={i} data-campo="nombre"
+                                onChange={e => actualizarCirculo(i, 'nombre', e.target.value)}
+                                onKeyDown={e => alTeclearCirculo(e, i, 'nombre', [])}
+                                placeholder="Ej: Mesa (opcional)"
+                                style={{ width: '150px', padding: '6px 8px', fontSize: '12px' }} />
+                            </td>
+                            <td style={{ padding: '6px 8px' }}>
+                              {/* El borrado queda fuera del recorrido con Enter y del Tab: solo se usa con un clic */}
+                              <button type="button" tabIndex={-1} aria-label={`Eliminar corte circular ${i + 1}`} onClick={() => eliminarCirculo(i)}
+                                style={{ background: 'transparent', border: 'none', color: 'var(--red)', cursor: 'pointer', fontSize: '14px', opacity: circulos.length === 1 ? 0.3 : 1 }}>
+                                🗑
+                              </button>
+                            </td>
+                          </tr>
+                          {rojo && (
+                            <tr style={{ borderBottom: '1px solid var(--border)', background: i % 2 === 0 ? 'transparent' : 'rgba(15,23,42,0.03)' }}>
+                              <td />
+                              <td colSpan={5} style={{ padding: '0 8px 8px', fontSize: '12px', color: 'var(--red)', fontWeight: 500 }}>⚠️ {ev.mensaje}</td>
+                            </tr>
+                          )}
+                        </Fragment>
+                      )
+                    })}
+                  </tbody>
+                </table>
+              </div>
+              <button type="button" onClick={agregarCirculo}
+                style={{ background: 'transparent', border: '1px dashed var(--border)', color: 'var(--text3)', borderRadius: '8px', padding: '8px 16px', fontSize: '12px', marginTop: '10px', cursor: 'pointer', width: '100%' }}>
+                + Agregar otro corte circular
+              </button>
+            </div>
+          )}
+        </div>
+
         {(textoSeguridad || error) && <p style={{ fontSize: '12px', color: 'var(--red)', background: 'var(--red-soft)', padding: '8px 12px', borderRadius: '8px', marginTop: '12px' }}>{textoSeguridad || error}</p>}
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '20px', gap: '10px', flexWrap: 'wrap' }}>
           {onVolver && <button onClick={onVolver} style={btnSecundario}>← Volver</button>}
@@ -610,7 +802,7 @@ export default function EditorCortes({ cliente, plancha, inicial, soloLectura = 
               {exportando ? 'Generando...' : '⬇ Exportar PDF'}
             </button>
             {!soloLectura && onConfirmar && (
-              <button onClick={() => onConfirmar({ piezas: piezasValidas, dims: dimensiones, planchas: resultado })}
+              <button onClick={() => onConfirmar({ piezas: piezasGuardables, dims: dimensiones, planchas: resultado })}
                 style={{ ...btnPrimario, padding: '8px 18px' }}>
                 {textoConfirmar}
               </button>
@@ -690,7 +882,7 @@ export default function EditorCortes({ cliente, plancha, inicial, soloLectura = 
                     <div key={ci} style={{ padding: '7px 12px', borderBottom: '1px solid var(--border)', display: 'grid', gridTemplateColumns: '40px 40px 1fr', gap: '8px', alignItems: 'center' }}>
                       <div style={{ width: '28px', height: '14px', background: COLORES[c.colorIdx % COLORES.length], borderRadius: '3px' }} />
                       <span style={{ fontSize: '12px', color: 'var(--text2)' }}>1</span>
-                      <span style={{ fontSize: '12px', color: 'var(--text1)' }}>{c.w}×{c.h}cm{c.rotado ? ' ↺' : ''}</span>
+                      <span style={{ fontSize: '12px', color: 'var(--text1)' }}>{c.circular ? `⭕ Ø${c.diametro ?? c.w - 2} cm · cuadrado ${c.w}×${c.h}cm` : `${c.w}×${c.h}cm${c.rotado ? ' ↺' : ''}`}</span>
                     </div>
                   ))}
                   <div style={{ padding: '7px 12px', display: 'grid', gridTemplateColumns: '40px 40px 1fr', gap: '8px', alignItems: 'center' }}>

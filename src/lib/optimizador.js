@@ -34,6 +34,35 @@ export function evaluarMedidaMinima(largo, ancho) {
   return { invalida: marcaLargo || marcaAncho, largo: marcaLargo, ancho: marcaAncho, mensaje: MENSAJE_MEDIDA_MINIMA }
 }
 
+// ───────────────────────── Corte circular ─────────────────────────
+// Un círculo se corta dentro de un cuadrado 2 cm más grande que su diámetro (1 cm de margen por lado):
+// un círculo de 50 cm sale de un cuadrado de 52 × 52 cm. El optimizador trabaja con ese cuadrado.
+// Diámetro mínimo 40 cm (cuadrado de 42) y máximo 150 cm (cuadrado de 152).
+export const CIRCULO_MIN = 40
+export const CIRCULO_MAX = 150
+export const CIRCULO_MARGEN = 2
+export const MENSAJE_DIAMETRO = `El diámetro del círculo debe estar entre ${CIRCULO_MIN} y ${CIRCULO_MAX} cm`
+
+// Lado del cuadrado donde se corta un círculo del diámetro dado
+export const ladoCuadrado = (diametro) => Math.round((parseFloat(diametro) + CIRCULO_MARGEN) * 100) / 100
+
+// Revisa lo que se va escribiendo: marca el diámetro si está fuera del rango permitido. Vacío o sin número no se juzga.
+export function evaluarDiametro(diametro) {
+  const d = parseFloat(diametro)
+  if (!Number.isFinite(d)) return { invalido: false, mensaje: MENSAJE_DIAMETRO }
+  return { invalido: d < CIRCULO_MIN || d > CIRCULO_MAX, mensaje: MENSAJE_DIAMETRO }
+}
+
+// Forma de una pieza para las tablas de los PDF
+export const describirForma = (p) => (p.circular ? `Círculo Ø${p.diametro} cm` : 'Rectángulo')
+
+// Pieza lista para el optimizador (y para guardar en el proyecto): un cuadrado marcado como circular
+export function piezaCircular({ cantidad, nombre, diametro }) {
+  const d = parseFloat(diametro)
+  const lado = ladoCuadrado(d)
+  return { cantidad, nombre: nombre ?? '', largo: lado, ancho: lado, circular: true, diametro: d }
+}
+
 const EPS = 1e-9
 const r6 = v => Math.round(v * 1e6) / 1e6
 const aspecto = (w, h) => (Math.max(w, h) > 0 ? Math.min(w, h) / Math.max(w, h) : 0)
