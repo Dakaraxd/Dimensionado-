@@ -5,7 +5,7 @@
 // También cuentan los cortes que separan un sobrante (merma) de una pieza.
 // Sirve igual para distribuciones antiguas ya guardadas: solo mira dónde quedó cada pieza.
 
-import { KERF } from './optimizador.js'
+import { KERF } from './constantesCorte.js'
 
 const TOL = 1e-6
 

@@ -329,8 +329,10 @@ export default function EditorCortes({ cliente, plancha, inicial, soloLectura = 
       setError(`${calculo.noColocadas.length} pieza(s) no pudieron ubicarse en ningún tablero. Revisa las medidas.`)
       return
     }
-    setAvisoOrden(calculo.ordenadoNoPosible
-      ? `Para no gastar ${calculo.planchasExtraParaOrdenar === 1 ? 'una plancha más' : `${calculo.planchasExtraParaOrdenar} planchas más`}, este trabajo no pudo ordenarse del todo: algunos tableros necesitan cortes en más de 3 etapas.`
+    // Solo se avisa si, para no gastar plancha de más, algún tablero necesita realmente más de 3 etapas de corte
+    const etapasMaximas = calculo.ordenadoNoPosible ? Math.max(...calculo.planchas.map(p => etapasDeCorte(p.cortes, W, H).etapas)) : 0
+    setAvisoOrden(calculo.ordenadoNoPosible && etapasMaximas > 3
+      ? `Para no gastar ${calculo.planchasExtraParaOrdenar === 1 ? 'una plancha más' : `${calculo.planchasExtraParaOrdenar} planchas más`}, este trabajo no pudo ordenarse del todo: algún tablero necesita cortes en ${etapasMaximas} etapas.`
       : '')
     setResultado(calculo.planchas)
     setVista('resultado')

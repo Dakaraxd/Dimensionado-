@@ -5,8 +5,9 @@
 // resultado se elige para dejar el MAYOR RETAZO REUTILIZABLE posible: un solo
 // rectángulo limpio, grande y lo más cuadrado que se pueda, sin "relieves".
 
-// Espesor del corte de sierra (kerf) en cm: cada corte consume material
-export const KERF = 0.4
+import { KERF } from './constantesCorte.js'
+import { etapasDeCorte } from './etapas.js'
+export { KERF }
 
 // Dimensiones por defecto de un tablero en cm (editables al dimensionar)
 export const PLANCHA_W_DEFAULT = 249
@@ -496,7 +497,7 @@ function empaquetarTirasVerticales(piezas, W, H, opciones) {
 }
 
 // Mejor distribución en tiras: menos tableros y, a igualdad, el mejor retazo reutilizable. Es determinista.
-function calcularOrdenado(pendientes, W, H, giro) {
+function calcularOrdenado(pendientes, W, H, giro, esfuerzo = 1) {
   const n = pendientes.length
   const azar = mulberry32(Math.round(W * 13 + H * 29 + n * 5 + pendientes.reduce((s, p) => s + p.largo * 7 + p.ancho * 3, 0)))
   let mejor = null
@@ -517,7 +518,7 @@ function calcularOrdenado(pendientes, W, H, giro) {
     considerar(f(pendientes, W, H, { giro, criterio, modoLider, azar: conAzar ? azar : null }))
   }
   for (const vertical of [false, true]) for (const criterio of CRITERIOS_TIRA) for (const modoLider of ['densidad', 'area']) generar(vertical, criterio, modoLider, false)
-  const iteraciones = Math.max(100, Math.min(400, Math.round(5000 / Math.max(n, 1))))
+  const iteraciones = Math.round(Math.max(100, Math.min(400, Math.round(5000 / Math.max(n, 1)))) * esfuerzo)
   for (let it = 0; it < iteraciones; it++) {
     generar(azar() < 0.5, CRITERIOS_TIRA[Math.floor(azar() * CRITERIOS_TIRA.length)], azar() < 0.5 ? 'densidad' : 'area', true)
   }
@@ -528,7 +529,9 @@ const CRITERIOS_TIRA = ['relleno', 'alta', 'area']
 
 // Distribución general (guillotina libre): la que menos tableros usa y, entre las que empatan, la que deja
 // el mejor retazo reutilizable. Es determinista: mismos datos, mismo resultado.
-function calcularGeneral(cortes, W, H, permitirGiro) {
+// Con `pocasEtapas`, entre las distribuciones que usan los mismos tableros se elige la que se corta en MENOS etapas
+// (menos cambios de dirección de la seccionadora) y, a igualdad, la de mejor retazo.
+function calcularGeneral(cortes, W, H, permitirGiro, esfuerzo = 1, pocasEtapas = false) {
   const pendientes = expandirPiezas(cortes)
   const n = pendientes.length
 
@@ -543,6 +546,17 @@ function calcularGeneral(cortes, W, H, permitirGiro) {
   let mejorClave = null
   let mejorRes = null
   let mejorPuntaje = null
+  let mejorEtapas = null // [etapas del tablero más enredado, suma de etapas] de la mejor distribución (solo con pocasEtapas)
+  const etapasDe = (res) => {
+    let max = 0, suma = 0
+    for (const p of res.planchas) {
+      const e = etapasDeCorte(p.cortes, W, H)
+      const n = e.valido ? e.etapas : 99
+      max = Math.max(max, n); suma += n
+    }
+    return [max, suma]
+  }
+  const menosEtapas = (a, b) => a[0] < b[0] || (a[0] === b[0] && a[1] < b[1])
   const considerar = (res) => {
     const clave = [res.noColocadas.length, res.planchas.length]
     const mejora = !mejorClave || clave[0] < mejorClave[0] || (clave[0] === mejorClave[0] && clave[1] < mejorClave[1])
@@ -550,7 +564,14 @@ function calcularGeneral(cortes, W, H, permitirGiro) {
       mejorClave = clave
       mejorRes = res
       mejorPuntaje = null
+      mejorEtapas = null
     } else if (clave[0] === mejorClave[0] && clave[1] === mejorClave[1]) {
+      if (pocasEtapas) {
+        mejorEtapas ??= etapasDe(mejorRes)
+        const e = etapasDe(res)
+        if (menosEtapas(e, mejorEtapas)) { mejorEtapas = e; mejorRes = res; mejorPuntaje = null; return }
+        if (menosEtapas(mejorEtapas, e)) return
+      }
       if (mejorPuntaje === null) mejorPuntaje = puntajeSobrante(mejorRes.planchas, W, H)
       const p = puntajeSobrante(res.planchas, W, H)
       if (p > mejorPuntaje + EPS) { mejorPuntaje = p; mejorRes = res }
@@ -573,7 +594,7 @@ function calcularGeneral(cortes, W, H, permitirGiro) {
   // 3) Búsqueda diversificada: en cada pieza se elige al azar (reproducible) entre las
   //    mejores opciones, mezclando criterios. Así aparecen distribuciones, como girar una
   //    pieza para llenar un hueco, que ninguna regla fija genera por sí sola.
-  const iteraciones = Math.max(200, Math.min(3000, Math.round(30000 / Math.max(n, 1))))
+  const iteraciones = Math.round(Math.max(200, Math.min(3000, Math.round(30000 / Math.max(n, 1)))) * esfuerzo)
   const elegirAlAzar = ops => {
     const k = Math.min(ops.length, 3)
     const u = azar()
@@ -601,17 +622,19 @@ function calcularGeneral(cortes, W, H, permitirGiro) {
 // a gastar una plancha más que la mejor distribución general; en ese caso se usa la general y se avisa.
 //   resultado.modo === 'ordenado' | 'general'
 //   resultado.ordenadoNoPosible: se pidió ordenado pero costaba una o más planchas extra
-export function calcularDistribucion(cortes, W, H, { permitirGiro = true, ordenado = true } = {}) {
-  const general = calcularGeneral(cortes, W, H, permitirGiro)
+export function calcularDistribucion(cortes, W, H, { permitirGiro = true, ordenado = true, esfuerzo = 1 } = {}) {
+  const general = calcularGeneral(cortes, W, H, permitirGiro, esfuerzo)
   if (!ordenado) return { ...general, modo: 'general' }
-  const ord = calcularOrdenado(expandirPiezas(cortes), W, H, permitirGiro)
+  const ord = calcularOrdenado(expandirPiezas(cortes), W, H, permitirGiro, esfuerzo)
   if (ord.noColocadas.length === 0 && general.noColocadas.length === 0 && ord.planchas.length <= general.planchas.length) {
     return { ...ord, modo: 'ordenado' }
   }
+  // No se puede ordenar sin gastar plancha de más: se usa la distribución general que menos etapas necesite
+  const alternativa = general.noColocadas.length === 0 ? calcularGeneral(cortes, W, H, permitirGiro, esfuerzo, true) : general
   return {
-    ...general,
+    ...alternativa,
     modo: 'general',
     ordenadoNoPosible: general.noColocadas.length === 0,
-    planchasExtraParaOrdenar: ord.planchas.length - general.planchas.length
+    planchasExtraParaOrdenar: ord.planchas.length - alternativa.planchas.length
   }
 }

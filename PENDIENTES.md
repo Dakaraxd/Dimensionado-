@@ -15,3 +15,7 @@
 
 ## Fase 23 – Corte circular (en rama, sin desplegar)
 - Opción "¿Quiere corte circular?" en el editor: filas con cantidad y diámetro (40 a 150 cm); se corta dentro de un cuadrado +2 cm. Visible en plano 2D, tablas y PDF.
+
+## Fase 24 – Depuración del optimizador (en rama, sin desplegar)
+- Auditoría permanente (scripts/auditoria-cortes.mjs): geometría, kerf, medidas, corte solo de lado a lado y etapas sobre miles de trabajos.
+- Si el modo ordenado costaría plancha extra, el respaldo elige la distribución con menos etapas; aviso solo si de verdad necesita más de 3.
