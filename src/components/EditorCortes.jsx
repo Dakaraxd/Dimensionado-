@@ -1,7 +1,9 @@
 import { useState, useRef, useEffect, Fragment } from 'react'
 import { calcularDistribucion, analizarSobrante, evaluarMedidaMinima, evaluarDiametro, piezaCircular, ladoCuadrado, describirForma, KERF, CORTE_MIN_LADO, CORTE_MIN_LARGO, CIRCULO_MIN, CIRCULO_MAX, MENSAJE_DIAMETRO, PLANCHA_W_DEFAULT, PLANCHA_H_DEFAULT } from '../lib/optimizador'
 import { maskRut } from '../lib/rut'
-import { etapasDeCorte } from '../lib/etapas'
+import { etapasDeCorte, planDeCorte, describirPaso } from '../lib/etapas'
+import PlanDeCorte from './PlanDeCorte'
+import { colorEtapa, tituloEtapa } from '../lib/coloresPlan'
 import CalculandoCortes from './CalculandoCortes'
 
 // La animación de la sierra se ve como mínimo este tiempo (salvo que el equipo pida "reducir movimiento")
@@ -13,7 +15,7 @@ const FILAS_INICIALES = 8
 const filaVacia = () => ({ cantidad: '', nombre: '', largo: '', ancho: '' })
 const circuloVacio = () => ({ cantidad: '', nombre: '', diametro: '' })
 
-function DiagramaPlancha({ plancha, escala, planchaW, planchaH }) {
+function DiagramaPlancha({ plancha, escala, planchaW, planchaH, plan, verPlan = true }) {
   const W = planchaW * escala
   const H = planchaH * escala
 
@@ -65,6 +67,27 @@ function DiagramaPlancha({ plancha, escala, planchaW, planchaH }) {
         )
       })}
 
+      {/* Orden de corte: cada línea punteada es un corte de lado a lado de su pedazo, con su número */}
+      {plan?.length > 0 && (
+        <svg className="plan-corte" viewBox={`0 0 ${planchaW} ${planchaH}`} aria-hidden="true"
+          style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', pointerEvents: 'none', display: verPlan ? 'block' : 'none' }}>
+          {plan.map(p => (
+            <line key={`l${p.n}`} x1={p.linea.x1} y1={p.linea.y1} x2={p.linea.x2} y2={p.linea.y2}
+              stroke={colorEtapa(p.etapa)} strokeWidth={0.45} strokeDasharray="2.2 1.6" />
+          ))}
+          {plan.map(p => {
+            const cx = p.dir === 'H' ? p.linea.x1 + 5 : p.linea.x1
+            const cy = p.dir === 'H' ? p.linea.y1 : p.linea.y1 + 5
+            return (
+              <g key={`b${p.n}`}>
+                <circle cx={cx} cy={cy} r={3.6} fill={colorEtapa(p.etapa)} stroke="#ffffff" strokeWidth={0.5} />
+                <text x={cx} y={cy + 1.5} textAnchor="middle" fontSize={4.2} fontWeight="700" fill="#ffffff">{p.n}</text>
+              </g>
+            )
+          })}
+        </svg>
+      )}
+
       <div style={{ position: 'absolute', bottom: 2, right: 4, fontSize: 9, color: '#6b7280' }}>
         {planchaW}×{planchaH}cm
       </div>
@@ -101,6 +124,8 @@ export default function EditorCortes({ cliente, plancha, inicial, soloLectura = 
   const [avisoOrden, setAvisoOrden] = useState('') // por qué el trabajo no pudo ordenarse (si pasó)
   const [error, setError] = useState('')
   const [exportando, setExportando] = useState(false)
+  const [verPlan, setVerPlan] = useState(true) // líneas de corte numeradas sobre el plano
+  const [planAbierto, setPlanAbierto] = useState({}) // listado del plan de cada tablero
   const [calculando, setCalculando] = useState(false)
   const diagramaRef = useRef(null)
   const tablaRef = useRef(null)
@@ -450,6 +475,7 @@ export default function EditorCortes({ cliente, plancha, inicial, soloLectura = 
             const canvas = await html2canvas(svgs[pi], {
               backgroundColor: '#e5e7eb', scale: 2,
               onclone: (doc) => {
+                doc.querySelectorAll('.plan-corte').forEach(n => { n.style.display = 'block' })
                 doc.querySelectorAll('.revela').forEach(n => { n.style.opacity = '1'; n.style.animation = 'none' })
                 doc.querySelectorAll('.pieza-aparece').forEach(n => { n.style.animation = 'none'; n.style.opacity = '1' })
               }
@@ -486,6 +512,22 @@ export default function EditorCortes({ cliente, plancha, inicial, soloLectura = 
               ? { 0: { cellWidth: 8 }, 1: { cellWidth: 22, halign: 'center' }, 3: { halign: 'right' }, 4: { halign: 'right' } }
               : { 0: { cellWidth: 8 }, 1: { cellWidth: 22, halign: 'center' }, 2: { halign: 'right' }, 3: { halign: 'right' } },
           })
+
+          // Plan de corte de este tablero, en el orden en que se hace
+          const pasosTablero = planes[pi]?.pasos ?? []
+          if (pasosTablero.length > 0) {
+            let yPlan = pdf.lastAutoTable.finalY + 8
+            if (yPlan + 20 > pageH - 18) { pdf.addPage(); yPlan = 20 }
+            pdf.setFont('helvetica', 'bold'); pdf.setFontSize(10); pdf.setTextColor(31, 41, 55)
+            pdf.text(`PLAN DE CORTE · Plancha ${pi + 1}`, margin, yPlan)
+            autoTable(pdf, {
+              ...estiloTabla, styles: { ...estiloTabla.styles, fontSize: 8.5, cellPadding: 1.4 },
+              startY: yPlan + 3, theme: 'grid', tableWidth: anchoTabla,
+              head: [['N°', 'Etapa', 'Corte', 'Medida', 'En un pedazo de']],
+              body: pasosTablero.map(p => { const d = describirPaso(p); return [p.n, `${p.etapa} · ${tituloEtapa(p.etapa)}`, d.corte, `${d.medida}${d.nota ? ' (' + d.nota + ')' : ''}`, d.sobre] }),
+              columnStyles: { 0: { cellWidth: 10, halign: 'center' }, 1: { cellWidth: 56 }, 2: { cellWidth: 22 } },
+            })
+          }
         }
       }
 
@@ -510,6 +552,7 @@ export default function EditorCortes({ cliente, plancha, inicial, soloLectura = 
     return Math.round((usada / (dimensiones.w * dimensiones.h)) * 100)
   }) ?? []
   const etapasPor = resultado ? resultado.map(p => etapasDeCorte(p.cortes, dimensiones.w, dimensiones.h)) : []
+  const planes = resultado ? resultado.map(p => planDeCorte(p.cortes, dimensiones.w, dimensiones.h)) : []
   const sobrantes = resultado ? analizarSobrante(resultado, dimensiones.w, dimensiones.h).porTablero : []
   const eficienciaPromedio = eficiencia.length
     ? Math.round(eficiencia.reduce((s, e) => s + e, 0) / eficiencia.length)
@@ -799,6 +842,10 @@ export default function EditorCortes({ cliente, plancha, inicial, soloLectura = 
                 ← Editar
               </button>
             )}
+            <button onClick={() => setVerPlan(v => !v)} aria-pressed={verPlan} title="Muestra u oculta las líneas de corte numeradas en el plano (el PDF siempre las incluye)"
+              style={{ ...btnSecundario, padding: '8px 16px' }}>
+              ✂️ {verPlan ? 'Ocultar' : 'Mostrar'} orden de corte
+            </button>
             <button onClick={exportarPDF} disabled={exportando}
               style={{ background: exportando ? 'var(--bg3)' : 'var(--green)', color: '#fff', border: 'none', borderRadius: '8px', padding: '8px 16px', fontSize: '13px', fontWeight: '500', opacity: exportando ? 0.7 : 1 }}>
               {exportando ? 'Generando...' : '⬇ Exportar PDF'}
@@ -870,7 +917,7 @@ export default function EditorCortes({ cliente, plancha, inicial, soloLectura = 
             <div style={{ display: 'flex', gap: '20px', flexWrap: 'wrap', alignItems: 'flex-start' }}>
               <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', flex: 1, minWidth: '300px' }}>
                 <div className="diagrama-wrap" style={{ overflowX: 'auto' }}>
-                  <DiagramaPlancha plancha={tablero} escala={1.8} planchaW={dimensiones.w} planchaH={dimensiones.h} />
+                  <DiagramaPlancha plancha={tablero} escala={1.8} planchaW={dimensiones.w} planchaH={dimensiones.h} plan={planes[pi]?.pasos} verPlan={verPlan} />
                 </div>
               </div>
               <div style={{ flex: 1, minWidth: '180px' }}>
@@ -895,6 +942,23 @@ export default function EditorCortes({ cliente, plancha, inicial, soloLectura = 
                 </div>
               </div>
             </div>
+
+            {planes[pi]?.valido && (
+              <div style={{ marginTop: '14px', borderTop: '1px dashed var(--border)', paddingTop: '12px' }}>
+                <button type="button" onClick={() => setPlanAbierto(a => ({ ...a, [pi]: !a[pi] }))} aria-expanded={!!planAbierto[pi]}
+                  style={{ background: 'transparent', border: 'none', color: 'var(--text1)', fontSize: '13px', fontWeight: 600, display: 'flex', alignItems: 'center', gap: '8px', padding: 0 }}>
+                  📋 Plan de corte ({planes[pi].pasos.length} corte{planes[pi].pasos.length === 1 ? '' : 's'}, en orden)
+                  <span className={`chevron${planAbierto[pi] ? ' abierto' : ''}`} style={{ fontSize: '11px', color: 'var(--text3)' }}>▼</span>
+                </button>
+                <div className={`acordeon${planAbierto[pi] ? ' abierto' : ''}`}>
+                  <div>
+                    <div style={{ paddingTop: '12px' }}>
+                      <PlanDeCorte pasos={planes[pi].pasos} />
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
           </div>
         ))}
       </div>
