@@ -3,7 +3,7 @@
 // Regla de los subgerentes: el administrador solo puede crear la PRIMERA cuenta de subgerente
 // (cuando aún no existe ninguna). Desde ese momento solo un subgerente activo puede crear las demás,
 // y un subgerente no puede crear cuentas de otros roles.
-export const ROLES_VALIDOS = ['administrador', 'vendedor', 'solo_lectura', 'subgerente']
+export const ROLES_VALIDOS = ['administrador', 'vendedor', 'solo_lectura', 'subgerente', 'dimensionador']
 
 export type Decision = { ok: true } | { ok: false; error: string }
 

@@ -3,6 +3,7 @@ import { useAuth } from './context/AuthContext'
 import Login from './pages/Login'
 import Dashboard from './pages/Dashboard'
 import ResetPassword from './pages/ResetPassword'
+import PerfilDimensionador from './pages/PerfilDimensionador'
 
 function ProtectedRoute({ children, roles }) {
   const { user, profile, loading, signOut } = useAuth()
@@ -45,7 +46,7 @@ function ProtectedRoute({ children, roles }) {
 }
 
 export default function App() {
-  const { user, recuperandoPassword } = useAuth()
+  const { user, profile, recuperandoPassword } = useAuth()
 
   if (recuperandoPassword) return <ResetPassword />
 
@@ -54,7 +55,8 @@ export default function App() {
       <Route path="/login" element={!user ? <Login /> : <Navigate to="/" replace />} />
       <Route path="/" element={
         <ProtectedRoute>
-          <Dashboard key={user?.id} />
+          {/* El dimensionador solo ve su propia pantalla, sin menú */}
+          {profile?.rol === 'dimensionador' ? <PerfilDimensionador key={user?.id} /> : <Dashboard key={user?.id} />}
         </ProtectedRoute>
       } />
     </Routes>

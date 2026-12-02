@@ -7,8 +7,8 @@ import { registrarLog } from '../lib/logger'
 import { restablecerPin } from '../lib/cuentas'
 import { restablecerClave } from '../lib/autorizacion'
 
-const ICONO_ROL = { administrador: '🛡️', subgerente: '🔑', vendedor: '🛒', solo_lectura: '👁️' }
-const ROLES = { vendedor: 'Vendedor', administrador: 'Administrador', subgerente: 'Subgerente', solo_lectura: 'Solo lectura' }
+const ICONO_ROL = { administrador: '🛡️', subgerente: '🔑', vendedor: '🛒', solo_lectura: '👁️', dimensionador: '✂️' }
+const ROLES = { vendedor: 'Vendedor', administrador: 'Administrador', subgerente: 'Subgerente', solo_lectura: 'Solo lectura', dimensionador: 'Dimensionador' }
 
 export default function Usuarios() {
   const { profile, user } = useAuth()
@@ -153,7 +153,8 @@ export default function Usuarios() {
     subgerente: { bg: 'var(--info-soft)', color: 'var(--info)' },
     administrador: { bg: 'var(--purple-soft)', color: 'var(--purple)' },
     vendedor: { bg: 'var(--primary-soft)', color: 'var(--primary)' },
-    solo_lectura: { bg: 'var(--bg3)', color: 'var(--text3)' }
+    solo_lectura: { bg: 'var(--bg3)', color: 'var(--text3)' },
+    dimensionador: { bg: 'var(--amber-soft)', color: 'var(--amber)' }
   }
 
   return (
@@ -222,6 +223,7 @@ export default function Usuarios() {
                 <option value="administrador">Administrador</option>
                 {!haySubgerente && <option value="subgerente">Subgerente</option>}
                 <option value="solo_lectura">Solo lectura</option>
+                <option value="dimensionador">Dimensionador (avisa a los clientes)</option>
               </select>
               {!haySubgerente && form.rol === 'subgerente' && (
                 <p style={{ fontSize: '11px', color: 'var(--amber)', marginTop: '6px', lineHeight: 1.4 }}>

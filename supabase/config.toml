@@ -25,3 +25,8 @@ verify_jwt = false
 [functions.autorizar-stock]
 enabled = true
 verify_jwt = true
+
+# Avisar al cliente por WhatsApp cuando sus planchas están listas (la usa el dimensionador)
+[functions.avisar-orden]
+enabled = true
+verify_jwt = true
