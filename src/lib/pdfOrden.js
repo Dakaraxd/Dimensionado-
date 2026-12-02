@@ -3,8 +3,8 @@
 // El diagrama se dibuja como vectores (no depende de lo que haya en pantalla).
 import { maskRut } from './rut'
 import { analizarSobrante, describirForma } from './optimizador'
-import { etapasDeCorte, planDeCorte, describirPaso } from './etapas'
-import { colorEtapa, tituloEtapa } from './coloresPlan'
+import { etapasDeCorte, planDeCorte } from './etapas'
+import { colorEtapa } from './coloresPlan'
 
 const COLORES = ['#4a9eff', '#34d399', '#fbbf24', '#f87171', '#a78bfa', '#22d3ee', '#fb923c', '#86efac', '#f472b6', '#67e8f9']
 const rgb = (hex) => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16))
@@ -194,21 +194,6 @@ export async function generarPdfOrden(venta) {
           ? { 0: { cellWidth: 8 }, 1: { cellWidth: 22, halign: 'center' }, 3: { halign: 'right' }, 4: { halign: 'right' } }
           : { 0: { cellWidth: 8 }, 1: { cellWidth: 22, halign: 'center' }, 2: { halign: 'right' }, 3: { halign: 'right' } },
       })
-
-      // Plan de corte, en el orden en que se hace
-      if (plan.valido && plan.pasos.length) {
-        let yPlan = pdf.lastAutoTable.finalY + 8
-        if (yPlan + 25 > pageH - 18) { pdf.addPage(); yPlan = 20 }
-        pdf.setFontSize(10); pdf.setFont('helvetica', 'bold'); oscuro()
-        pdf.text(`Plan de corte · Plancha ${pi + 1} (${plan.pasos.length} cortes, en orden)`, margin, yPlan)
-        autoTable(pdf, {
-          ...estiloTabla, styles: { ...estiloTabla.styles, fontSize: 8.5, cellPadding: 1.4 },
-          startY: yPlan + 3, theme: 'grid', tableWidth: pageW - margin * 2,
-          head: [['N°', 'Etapa', 'Corte', 'Medida', 'En un pedazo de']],
-          body: plan.pasos.map(p => { const d = describirPaso(p); return [p.n, `${p.etapa} · ${tituloEtapa(p.etapa)}`, d.corte, `${d.medida}${d.nota ? ' (' + d.nota + ')' : ''}`, d.sobre] }),
-          columnStyles: { 0: { cellWidth: 10, halign: 'center' }, 1: { cellWidth: 56 }, 2: { cellWidth: 22 } },
-        })
-      }
     })
   }
 

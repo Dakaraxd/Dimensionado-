@@ -1,9 +1,9 @@
 import { useState, useRef, useEffect, Fragment } from 'react'
 import { calcularDistribucion, analizarSobrante, evaluarMedidaMinima, evaluarDiametro, piezaCircular, ladoCuadrado, describirForma, KERF, CORTE_MIN_LADO, CORTE_MIN_LARGO, CIRCULO_MIN, CIRCULO_MAX, MENSAJE_DIAMETRO, PLANCHA_W_DEFAULT, PLANCHA_H_DEFAULT } from '../lib/optimizador'
 import { maskRut } from '../lib/rut'
-import { etapasDeCorte, planDeCorte, describirPaso } from '../lib/etapas'
+import { etapasDeCorte, planDeCorte } from '../lib/etapas'
 import PlanDeCorte from './PlanDeCorte'
-import { colorEtapa, tituloEtapa } from '../lib/coloresPlan'
+import { colorEtapa } from '../lib/coloresPlan'
 import CalculandoCortes from './CalculandoCortes'
 
 // La animación de la sierra se ve como mínimo este tiempo (salvo que el equipo pida "reducir movimiento")
@@ -512,22 +512,6 @@ export default function EditorCortes({ cliente, plancha, inicial, soloLectura = 
               ? { 0: { cellWidth: 8 }, 1: { cellWidth: 22, halign: 'center' }, 3: { halign: 'right' }, 4: { halign: 'right' } }
               : { 0: { cellWidth: 8 }, 1: { cellWidth: 22, halign: 'center' }, 2: { halign: 'right' }, 3: { halign: 'right' } },
           })
-
-          // Plan de corte de este tablero, en el orden en que se hace
-          const pasosTablero = planes[pi]?.pasos ?? []
-          if (pasosTablero.length > 0) {
-            let yPlan = pdf.lastAutoTable.finalY + 8
-            if (yPlan + 20 > pageH - 18) { pdf.addPage(); yPlan = 20 }
-            pdf.setFont('helvetica', 'bold'); pdf.setFontSize(10); pdf.setTextColor(31, 41, 55)
-            pdf.text(`PLAN DE CORTE · Plancha ${pi + 1}`, margin, yPlan)
-            autoTable(pdf, {
-              ...estiloTabla, styles: { ...estiloTabla.styles, fontSize: 8.5, cellPadding: 1.4 },
-              startY: yPlan + 3, theme: 'grid', tableWidth: anchoTabla,
-              head: [['N°', 'Etapa', 'Corte', 'Medida', 'En un pedazo de']],
-              body: pasosTablero.map(p => { const d = describirPaso(p); return [p.n, `${p.etapa} · ${tituloEtapa(p.etapa)}`, d.corte, `${d.medida}${d.nota ? ' (' + d.nota + ')' : ''}`, d.sobre] }),
-              columnStyles: { 0: { cellWidth: 10, halign: 'center' }, 1: { cellWidth: 56 }, 2: { cellWidth: 22 } },
-            })
-          }
         }
       }
 
