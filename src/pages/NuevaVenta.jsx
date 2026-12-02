@@ -6,6 +6,7 @@ import { hoyChile, aYMD, horaChile, horaMinutosChile } from '../lib/fechas'
 import { diaSugerido, HORA_CORTE_DEL_DIA } from '../lib/agenda'
 import { leerBorrador, guardarBorrador, borrarBorrador } from '../lib/borrador'
 import { formatRut, validarRut } from '../lib/rut'
+import { normalizarTelefono, formatearTelefono } from '../lib/telefono'
 import EditorCortes from '../components/EditorCortes'
 
 const ETIQUETAS = { cliente: 'Cliente', plancha: 'Plancha', cortes: 'Cortes', dia: 'Día de corte', boleta: 'Boleta' }
@@ -34,7 +35,13 @@ export default function NuevaVenta({ onNavegar }) {
   const [generandoPdf, setGenerandoPdf] = useState(false)
   const [errorPdf, setErrorPdf] = useState('')
   const [paso, setPaso] = useState(b0?.paso && b0.paso !== 'listo' ? b0.paso : 'cliente') // cliente | plancha | cortes | dia | boleta | listo
-  const [cliente, setCliente] = useState({ rut: '', nombre: '', telefono: '', email: '', ...(b0?.cliente ?? {}) })
+  // avisoWsp: null = aún no se le pregunta al cliente, true = acepta el aviso por WhatsApp, false = no lo quiere.
+  // El teléfono solo se guarda si acepta (Ley 21.719): sin consentimiento no se conserva.
+  const [cliente, setCliente] = useState(() => {
+    const c = { rut: '', nombre: '', telefono: '', email: '', avisoWsp: null, ...(b0?.cliente ?? {}) }
+    if (c.avisoWsp !== true) c.telefono = ''
+    return c
+  })
   const [plancha, setPlancha] = useState(b0?.plancha ?? null)
   const [cortes, setCortes] = useState(b0?.cortes ?? null) // { piezas, dims, planchas } cuando se hacen cortes
   const [borradorPiezas, setBorradorPiezas] = useState(b0?.borradorPiezas ?? null) // piezas escritas aún sin optimizar
@@ -68,9 +75,9 @@ export default function NuevaVenta({ onNavegar }) {
           .not('plancha_categoria', 'in', '("Servicios","Otros")')
           .order('plancha_categoria').order('plancha_nombre'),
         supabase.from('tipos_plancha').select('*').eq('activo', true).eq('categoria', 'Servicios').order('nombre'),
-        supabase.from('ordenes').select('cliente_nombre, cliente_rut, telefono_cliente, cliente_email')
+        supabase.from('ordenes').select('cliente_nombre, cliente_rut, cliente_email')
           .not('cliente_rut', 'is', null).order('creado_en', { ascending: false }).limit(300),
-        supabase.from('proyectos_dimensionado').select('cliente_nombre, cliente_rut, cliente_telefono, cliente_email')
+        supabase.from('proyectos_dimensionado').select('cliente_nombre, cliente_rut, cliente_email')
           .order('creado_en', { ascending: false }).limit(300),
       ])
       const frescas = stock.data ?? []
@@ -84,10 +91,10 @@ export default function NuevaVenta({ onNavegar }) {
       // Clientes ya atendidos, sin repetir RUT (lo más reciente primero)
       const vistos = new Map()
       for (const o of ords.data ?? []) {
-        if (o.cliente_rut && !vistos.has(o.cliente_rut)) vistos.set(o.cliente_rut, { nombre: o.cliente_nombre, rut: o.cliente_rut, telefono: o.telefono_cliente ?? '', email: o.cliente_email ?? '' })
+        if (o.cliente_rut && !vistos.has(o.cliente_rut)) vistos.set(o.cliente_rut, { nombre: o.cliente_nombre, rut: o.cliente_rut, email: o.cliente_email ?? '' })
       }
       for (const p of proys.data ?? []) {
-        if (p.cliente_rut && !vistos.has(p.cliente_rut)) vistos.set(p.cliente_rut, { nombre: p.cliente_nombre, rut: p.cliente_rut, telefono: p.cliente_telefono ?? '', email: p.cliente_email ?? '' })
+        if (p.cliente_rut && !vistos.has(p.cliente_rut)) vistos.set(p.cliente_rut, { nombre: p.cliente_nombre, rut: p.cliente_rut, email: p.cliente_email ?? '' })
       }
       setClientesPrevios([...vistos.values()])
     }
@@ -169,7 +176,7 @@ export default function NuevaVenta({ onNavegar }) {
   }
 
   function elegirCliente(c) {
-    setCliente({ nombre: c.nombre ?? '', rut: c.rut ?? '', telefono: c.telefono ?? '', email: c.email ?? '' })
+    setCliente({ nombre: c.nombre ?? '', rut: c.rut ?? '', telefono: '', email: c.email ?? '', avisoWsp: null })
     setMostrarSugerencias(false)
   }
 
@@ -177,6 +184,8 @@ export default function NuevaVenta({ onNavegar }) {
     if (!cliente.nombre.trim() || !cliente.rut) { setError('Nombre y RUT son obligatorios'); return }
     if (cliente.email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(cliente.email.trim())) { setError('El correo del cliente no es válido (ej: nombre@correo.cl)'); return }
     if (!validarRut(cliente.rut)) { setError('El RUT ingresado no es válido (dígito verificador incorrecto)'); return }
+    if (cliente.avisoWsp === null) { setError('Pregúntale al cliente si quiere que le avisemos por WhatsApp cuando sus planchas estén listas'); return }
+    if (cliente.avisoWsp && !normalizarTelefono(cliente.telefono)) { setError('Ingresa un celular chileno válido para el aviso (ej: +56 9 1234 5678)'); return }
     ir('plancha')
   }
 
@@ -219,7 +228,7 @@ export default function NuevaVenta({ onNavegar }) {
 
   function reiniciar() {
     borrarBorrador(profile?.id); setRecuperada(false); setErrorPdf('')
-    setPaso('cliente'); setCliente({ rut: '', nombre: '', telefono: '', email: '' }); setPlancha(null); setCortes(null); setBorradorPiezas(null)
+    setPaso('cliente'); setCliente({ rut: '', nombre: '', telefono: '', email: '', avisoWsp: null }); setPlancha(null); setCortes(null); setBorradorPiezas(null)
     setCantidad('1'); setFecha(null); setServiciosSel([]); setNota(''); setBoleta(''); setError(''); setVenta(null)
     setBusquedaPlancha('')
   }
@@ -234,13 +243,18 @@ export default function NuevaVenta({ onNavegar }) {
     if (!cantidadFinal || cantidadFinal < 1) { setError('La cantidad de planchas debe ser al menos 1'); return }
     if (cantidadFinal > plancha.disponible) { setError(`Solo hay ${plancha.disponible} planchas disponibles en stock`); return }
 
+    // El aviso por WhatsApp solo se usa en pedidos con cortes y si el cliente aceptó: si no, no se guarda el teléfono
+    const telefonoAviso = cortes && cliente.avisoWsp ? normalizarTelefono(cliente.telefono) : null
+    if (cortes && cliente.avisoWsp && !telefonoAviso) { setError('El celular para el aviso no es válido: vuelve al paso del cliente'); return }
+
     setGuardando(true)
     const { data: orden, error: errOrden } = await supabase.from('ordenes').insert({
       tipo_plancha_id: plancha.tipo_plancha_id,
       stock_id: null,
       cantidad: cantidadFinal,
       nota: nota.trim(),
-      telefono_cliente: cliente.telefono,
+      telefono_cliente: telefonoAviso,
+      avisos_whatsapp: !!telefonoAviso,
       cliente_email: cliente.email.trim().toLowerCase() || null,
       cliente_nombre: cliente.nombre.trim(),
       cliente_rut: cliente.rut,
@@ -265,7 +279,7 @@ export default function NuevaVenta({ onNavegar }) {
         const { error: e } = await supabase.from('proyectos_dimensionado').insert({
           cliente_nombre: cliente.nombre.trim(),
           cliente_rut: cliente.rut,
-          cliente_telefono: cliente.telefono,
+          cliente_telefono: telefonoAviso,
           cliente_email: cliente.email.trim().toLowerCase() || null,
           plancha_nombre: plancha.plancha_nombre,
           plancha_medida: plancha.plancha_medida,
@@ -315,7 +329,7 @@ export default function NuevaVenta({ onNavegar }) {
       // Todo lo que necesita el PDF de la orden (se arma ahora porque el borrador ya se limpia)
       datosPdf: {
         enEspera, boleta: boleta.trim(), cantidad: cantidadFinal, plancha: nombrePlancha,
-        cliente: { nombre: cliente.nombre.trim(), rut: cliente.rut, telefono: cliente.telefono, email: cliente.email.trim() },
+        cliente: { nombre: cliente.nombre.trim(), rut: cliente.rut, telefono: telefonoAviso ?? '', email: cliente.email.trim() },
         vendedor: profile.nombre, nota: nota.trim(), fecha: cortes ? fecha : null, creadoEn: orden.creado_en ?? new Date().toISOString(),
         servicios: serviciosSel.length > 0 ? servicios.filter(s => serviciosSel.includes(s.id)).map(s => s.nombre) : [],
         cortes: cortes ?? null,
@@ -486,7 +500,7 @@ export default function NuevaVenta({ onNavegar }) {
                     <button key={c.rut} type="button" onMouseDown={() => elegirCliente(c)}
                       style={{ display: 'block', width: '100%', textAlign: 'left', background: 'transparent', border: 'none', padding: '8px 12px', fontSize: '12px', color: 'var(--text1)', cursor: 'pointer', borderBottom: '1px solid var(--border)' }}>
                       <div style={{ fontWeight: '500' }}>{c.nombre}</div>
-                      <div style={{ color: 'var(--text3)', fontSize: '11px' }}>{c.rut}{c.telefono ? ` · ${c.telefono}` : ''}{c.email ? ` · ${c.email}` : ''}</div>
+                      <div style={{ color: 'var(--text3)', fontSize: '11px' }}>{c.rut}{c.email ? ` · ${c.email}` : ''}</div>
                     </button>
                   ))}
                 </div>
@@ -500,19 +514,38 @@ export default function NuevaVenta({ onNavegar }) {
                 placeholder="Juan Pérez" />
             </div>
             <div>
-              <label style={label}>Teléfono</label>
-              <input value={cliente.telefono} onChange={e => setCliente({ ...cliente, telefono: e.target.value })} placeholder="+56 9 1234 5678" />
-            </div>
-            <div>
               <label style={label}>Correo (opcional)</label>
               <input type="email" value={cliente.email} onChange={e => setCliente({ ...cliente, email: e.target.value })} placeholder="cliente@correo.cl" autoComplete="off" />
             </div>
+          </div>
+          <div style={{ marginTop: '20px', padding: '16px', background: 'var(--bg3)', borderRadius: '10px' }}>
+            <p style={{ fontSize: '13px', fontWeight: 600, marginBottom: '4px' }}>📲 Pregúntale al cliente: ¿quiere que le avisemos por WhatsApp cuando sus planchas estén listas?</p>
+            <p style={{ fontSize: '11px', color: 'var(--text3)', marginBottom: '12px', lineHeight: 1.5 }}>
+              Es opcional y solo se usa en pedidos con cortes. Si dice que no, no se pide ni se guarda su teléfono.
+            </p>
+            <div className={`seg${cliente.avisoWsp === true ? ' segundo' : ''}`} role="group" aria-label="¿Quiere aviso por WhatsApp?" style={{ marginBottom: cliente.avisoWsp ? '14px' : 0 }}>
+              {cliente.avisoWsp !== null && <span className="indicador" aria-hidden="true" />}
+              <button type="button" className={cliente.avisoWsp === false ? 'activo' : ''} aria-pressed={cliente.avisoWsp === false}
+                onClick={() => setCliente({ ...cliente, avisoWsp: false, telefono: '' })}>No</button>
+              <button type="button" className={cliente.avisoWsp === true ? 'activo' : ''} aria-pressed={cliente.avisoWsp === true}
+                onClick={() => setCliente({ ...cliente, avisoWsp: true })}>Sí, avisar</button>
+            </div>
+            {cliente.avisoWsp && (
+              <div style={{ maxWidth: '280px' }}>
+                <label style={label}>Celular del cliente *</label>
+                <input type="tel" inputMode="tel" autoComplete="off" value={cliente.telefono}
+                  onChange={e => setCliente({ ...cliente, telefono: e.target.value })} placeholder="+56 9 1234 5678" />
+                <p style={{ fontSize: '11px', color: 'var(--text3)', marginTop: '6px', lineHeight: 1.5 }}>
+                  Se usará solo para este aviso y se borrará cuando el cliente retire su pedido.
+                </p>
+              </div>
+            )}
           </div>
           {sugerencias.length > 0 && (
             <p style={{ fontSize: '11px', color: 'var(--text3)', marginTop: '8px' }}>💡 Cliente ya atendido antes — toca una sugerencia para autocompletar sus datos.</p>
           )}
           <p style={{ fontSize: '11px', color: 'var(--text3)', marginTop: '14px', lineHeight: 1.5 }}>
-            🔒 Los datos del cliente se usan únicamente para identificar y elaborar esta orden.
+            🔒 Los datos del cliente se usan únicamente para identificar y elaborar esta orden y, si el cliente lo acepta, para avisarle por WhatsApp.
             El cliente puede solicitar su acceso, rectificación o eliminación (Ley 19.628 / Ley 21.719).
           </p>
           {error && <p style={{ fontSize: '12px', color: 'var(--red)', marginTop: '10px' }}>{error}</p>}
@@ -644,7 +677,8 @@ export default function NuevaVenta({ onNavegar }) {
           {encabezado('Revisa y aprueba', 'Confirma el resumen, ingresa el número de boleta y aprueba la orden. Hasta ese momento no se descuenta stock. Si el cliente aún no paga, usa “Dejar en espera” (si no paga hoy, la orden se cancela sola a las 00:00).')}
 
           <div style={{ background: 'var(--bg3)', borderRadius: '10px', padding: '14px 16px', fontSize: '13px', lineHeight: 1.7, marginBottom: '18px' }}>
-            <p>👤 <strong>{cliente.nombre}</strong> · {cliente.rut}{cliente.telefono ? ` · ${cliente.telefono}` : ''}{cliente.email ? ` · ${cliente.email}` : ''}</p>
+            <p>👤 <strong>{cliente.nombre}</strong> · {cliente.rut}{cliente.email ? ` · ${cliente.email}` : ''}</p>
+            <p>📲 {cortes && cliente.avisoWsp ? `Aviso por WhatsApp al ${formatearTelefono(normalizarTelefono(cliente.telefono) ?? cliente.telefono)}` : 'Sin aviso por WhatsApp'}</p>
             <p>🟫 {plancha.plancha_nombre} {plancha.plancha_medida} <span style={{ color: 'var(--text3)' }}>({plancha.disponible} disponibles)</span></p>
             {cortes ? (
               <>
