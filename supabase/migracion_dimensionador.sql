@@ -284,3 +284,25 @@ revoke execute on function public.borrar_telefonos_antiguos() from public, anon,
 -- Para programarla (requiere pg_cron, ya usado en la cancelación de pendientes):
 --   select cron.schedule('borrar-telefonos-antiguos', '30 4 * * *',
 --     $cron$select public.borrar_telefonos_antiguos()$cron$);
+
+
+-- ────────────────────────────────────────────────────────────
+-- 6. EL DIMENSIONADOR NO LEE DATOS PERSONALES POR LA API DIRECTA
+--    Hoy "lectura autenticados" deja leer TODAS las columnas (teléfono y RUT completo) a cualquier
+--    usuario con sesión. Para el dimensionador se cierra: solo usa las funciones de la sección 4,
+--    que entregan lo justo (RUT enmascarado, sin teléfono). El resto de los roles queda igual.
+-- ────────────────────────────────────────────────────────────
+drop policy if exists "ordenes: lectura autenticados" on public.ordenes;
+create policy "ordenes: lectura autenticados" on public.ordenes
+  for select
+  using (auth.role() = 'authenticated' and coalesce(mi_rol()::text, '') <> 'dimensionador');
+
+drop policy if exists "proyectos: lectura autenticados" on public.proyectos_dimensionado;
+create policy "proyectos: lectura autenticados" on public.proyectos_dimensionado
+  for select
+  using (auth.role() = 'authenticated' and coalesce(mi_rol()::text, '') <> 'dimensionador');
+
+drop policy if exists "orden_servicios: lectura autenticados" on public.orden_servicios;
+create policy "orden_servicios: lectura autenticados" on public.orden_servicios
+  for select
+  using (auth.role() = 'authenticated' and coalesce(mi_rol()::text, '') <> 'dimensionador');

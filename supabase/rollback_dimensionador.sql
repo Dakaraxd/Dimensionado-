@@ -18,3 +18,11 @@ alter table public.ordenes
   drop column if exists lista_por,
   drop column if exists avisado_en,
   drop column if exists retirada_en;
+
+-- Vuelve a dejar la lectura como estaba (cualquier usuario con sesión)
+drop policy if exists "ordenes: lectura autenticados" on public.ordenes;
+create policy "ordenes: lectura autenticados" on public.ordenes for select using (auth.role() = 'authenticated');
+drop policy if exists "proyectos: lectura autenticados" on public.proyectos_dimensionado;
+create policy "proyectos: lectura autenticados" on public.proyectos_dimensionado for select using (auth.role() = 'authenticated');
+drop policy if exists "orden_servicios: lectura autenticados" on public.orden_servicios;
+create policy "orden_servicios: lectura autenticados" on public.orden_servicios for select using (auth.role() = 'authenticated');
