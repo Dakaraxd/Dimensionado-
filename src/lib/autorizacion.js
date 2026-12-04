@@ -46,6 +46,12 @@ export async function cambiarEstadoSubgerente(userId, activo) {
   return error ? leerError(error, 'No se pudo cambiar el estado de la cuenta.') : {}
 }
 
+// Subgerente: activa o desactiva la cuenta de cualquier rol (menos la propia)
+export async function cambiarEstadoCuenta(userId, activo) {
+  const { error } = await llamar({ accion: 'estado_cuenta', user_id: userId, activo })
+  return error ? leerError(error, 'No se pudo cambiar el estado de la cuenta.') : {}
+}
+
 // Administrador: borra la clave de un subgerente (por ejemplo si la olvidó)
 export async function restablecerClave(userId) {
   const { error } = await llamar({ accion: 'restablecer', user_id: userId })

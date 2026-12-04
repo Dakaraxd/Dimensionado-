@@ -256,6 +256,33 @@ Deno.test('Lista de subgerentes y activar/desactivar: solo un subgerente (nunca 
   assertEquals(tablas.logs.at(-1)?.entidad, 'usuario')
 })
 
+Deno.test('Estado de cuenta: el subgerente activa/desactiva cualquier rol, menos la propia y sin dejar el sistema sin administrador', async () => {
+  const { admin, tablas } = crearAdmin()
+  const activo = (id: string) => tablas.profiles.find(p => p.id === id)?.activo
+  // solo un subgerente
+  assertEquals((await llamar(admin, ADMIN, { accion: 'estado_cuenta', user_id: VEND, activo: false })).status, 403)
+  assertEquals((await llamar(admin, VEND, { accion: 'estado_cuenta', user_id: VEND, activo: false })).status, 403)
+  assertEquals(activo(VEND), true)
+  // desactiva y reactiva un vendedor
+  assertEquals((await llamar(admin, SUB1, { accion: 'estado_cuenta', user_id: VEND, activo: false })).status, 200)
+  assertEquals(activo(VEND), false)
+  assertEquals(tablas.logs.at(-1)?.detalle, { cambio: 'Cuenta desactivada', usuario_id: VEND, nombre: 'Beto', rol: 'vendedor' })
+  assertEquals((await llamar(admin, SUB1, { accion: 'estado_cuenta', user_id: VEND, activo: true })).status, 200)
+  assertEquals(activo(VEND), true)
+  // no la propia, ni datos inválidos, ni cuentas que no existen
+  assertEquals((await llamar(admin, SUB1, { accion: 'estado_cuenta', user_id: SUB1, activo: false })).status, 400)
+  assertEquals((await llamar(admin, SUB1, { accion: 'estado_cuenta', user_id: 'x', activo: false })).status, 400)
+  assertEquals((await llamar(admin, SUB1, { accion: 'estado_cuenta', user_id: VEND, activo: 'no' })).status, 400)
+  assertEquals((await llamar(admin, SUB1, { accion: 'estado_cuenta', user_id: '99999999-9999-9999-9999-999999999999', activo: false })).status, 404)
+  // el último administrador activo no se puede desactivar
+  assertEquals((await llamar(admin, SUB1, { accion: 'estado_cuenta', user_id: ADMIN, activo: false })).status, 409)
+  assertEquals(activo(ADMIN), true)
+  // con otro administrador activo, sí
+  tablas.profiles.push({ id: '77777777-7777-7777-7777-777777777777', nombre: 'Ana Dos', rol: 'administrador', activo: true })
+  assertEquals((await llamar(admin, SUB1, { accion: 'estado_cuenta', user_id: ADMIN, activo: false })).status, 200)
+  assertEquals(activo(ADMIN), false)
+})
+
 Deno.test('Un subgerente desactivado ya no puede autorizar movimientos', async () => {
   const { admin } = crearAdmin()
   await definir(admin, SUB1, '482916')

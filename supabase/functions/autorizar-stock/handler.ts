@@ -68,6 +68,7 @@ async function verificarClave(admin: Admin, subgerenteId: string, clave: string,
 //   movimiento   (administrador o vendedor) → registra un movimiento de inventario;
 //                 merma y ajuste exigen la clave de un subgerente, ingreso y devolución no
 //   lista_subgerentes / estado_subgerente (subgerente) → ver y activar/desactivar cuentas de subgerente
+//   estado_cuenta (subgerente) → activar/desactivar la cuenta de cualquier rol (menos la propia)
 export async function manejar(req: Request, admin: Admin, usuarioId: string, ahora = new Date()): Promise<Response> {
   try {
     const cuerpo = await req.json()
@@ -115,6 +116,30 @@ export async function manejar(req: Request, admin: Admin, usuarioId: string, aho
       await admin.from('logs').insert({
         usuario_id: usuarioId, usuario_nombre: yo.nombre, accion: 'EDITAR', entidad: 'usuario',
         detalle: { cambio: cuerpo.activo ? 'Subgerente activado' : 'Subgerente desactivado', usuario_id: cuerpo.user_id, nombre: objetivo.nombre }
+      })
+      return json({ ok: true })
+    }
+
+    // El subgerente también activa o desactiva las cuentas de cualquier rol (igual que el administrador).
+    // Reglas: no la propia, y siempre debe quedar al menos un administrador activo.
+    if (accion === 'estado_cuenta') {
+      if (yo.rol !== 'subgerente') return json({ error: 'Solo un subgerente puede activar o desactivar cuentas desde aquí.' }, 403)
+      if (typeof cuerpo.user_id !== 'string' || !UUID.test(cuerpo.user_id) || typeof cuerpo.activo !== 'boolean') {
+        return json({ error: 'Datos no válidos.' }, 400)
+      }
+      if (cuerpo.user_id === usuarioId) return json({ error: 'No puedes cambiar el estado de tu propia cuenta.' }, 400)
+      const { data: objetivo } = await admin.from('profiles').select('rol, nombre, activo').eq('id', cuerpo.user_id).maybeSingle()
+      if (!objetivo) return json({ error: 'La cuenta no existe.' }, 404)
+      if (objetivo.rol === 'administrador' && objetivo.activo !== false && cuerpo.activo === false) {
+        const { data: admins } = await admin.from('profiles').select('id, activo').eq('rol', 'administrador')
+        const otros = (admins ?? []).filter((p: { id: string; activo: boolean | null }) => p.id !== cuerpo.user_id && p.activo !== false)
+        if (otros.length === 0) return json({ error: 'Debe quedar al menos un administrador activo.' }, 409)
+      }
+      const { error } = await admin.from('profiles').update({ activo: cuerpo.activo }).eq('id', cuerpo.user_id)
+      if (error) throw error
+      await admin.from('logs').insert({
+        usuario_id: usuarioId, usuario_nombre: yo.nombre, accion: 'EDITAR', entidad: 'usuario',
+        detalle: { cambio: cuerpo.activo ? 'Cuenta activada' : 'Cuenta desactivada', usuario_id: cuerpo.user_id, nombre: objetivo.nombre, rol: objetivo.rol }
       })
       return json({ ok: true })
     }

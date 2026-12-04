@@ -2,9 +2,10 @@ import { useState, useEffect } from 'react'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../context/AuthContext'
 import { registrarLog } from '../lib/logger'
-import { listarCuentasSubgerente, cambiarEstadoSubgerente } from '../lib/autorizacion'
+import { listarCuentasSubgerente, cambiarEstadoSubgerente, cambiarEstadoCuenta } from '../lib/autorizacion'
 
 const label = { display: 'block', fontSize: '12px', color: 'var(--text3)', marginBottom: '6px' }
+const ROLES = { administrador: 'Administrador', vendedor: 'Vendedor', solo_lectura: 'Solo lectura', dimensionador: 'Dimensionador' }
 
 // Solo para subgerentes: las cuentas de subgerente las crean y gestionan ellos (el administrador no)
 export default function Subgerentes() {
@@ -18,9 +19,15 @@ export default function Subgerentes() {
   const [creando, setCreando] = useState(false)
   const [errorForm, setErrorForm] = useState('')
 
+  const [otras, setOtras] = useState([]) // cuentas de los demás roles
+
   async function cargar() {
-    const r = await listarCuentasSubgerente()
+    const [r, resto] = await Promise.all([
+      listarCuentasSubgerente(),
+      supabase.from('profiles').select('id, nombre, email, rol, activo').neq('rol', 'subgerente').order('nombre'),
+    ])
     setCuentas(r.subgerentes)
+    setOtras(resto.data ?? [])
     if (r.error) setError(r.error)
     setCargando(false)
   }
@@ -66,12 +73,23 @@ export default function Subgerentes() {
     cargar()
   }
 
+  async function cambiarEstadoOtra(c) {
+    const nuevo = c.activo === false
+    if (!nuevo && !confirm(`¿Desactivar la cuenta de ${c.nombre}? Perderá el acceso a los datos de inmediato y no podrá volver a entrar hasta que la actives de nuevo.`)) return
+    setError('')
+    setExito('')
+    const res = await cambiarEstadoCuenta(c.id, nuevo)
+    if (res.error) { setError(res.error); return }
+    setExito(`Cuenta de ${c.nombre} ${nuevo ? 'activada' : 'desactivada'}`)
+    cargar()
+  }
+
   return (
     <div style={{ color: 'var(--text1)' }}>
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '20px', flexWrap: 'wrap', gap: '12px' }}>
         <div>
-          <h2 style={{ fontSize: '20px', fontWeight: '500', marginBottom: '4px' }}>Subgerentes</h2>
-          <p style={{ fontSize: '13px', color: 'var(--text3)' }}>Solo un subgerente puede crear y gestionar estas cuentas. El administrador no.</p>
+          <h2 style={{ fontSize: '20px', fontWeight: '500', marginBottom: '4px' }}>Cuentas</h2>
+          <p style={{ fontSize: '13px', color: 'var(--text3)' }}>Solo un subgerente crea y gestiona las cuentas de subgerente. Además, puedes activar o desactivar las cuentas de los demás roles.</p>
         </div>
         <button onClick={() => { setMostrarForm(!mostrarForm); setErrorForm(''); setExito('') }}
           style={{ background: mostrarForm ? 'var(--bg3)' : 'var(--primary)', color: mostrarForm ? 'var(--text2)' : '#fff', border: 'none', borderRadius: '8px', padding: '8px 16px', fontSize: '13px', fontWeight: '500' }}>
@@ -154,6 +172,50 @@ export default function Subgerentes() {
             </tbody>
           </table>
         </div>
+      )}
+
+      {!cargando && (
+        <>
+          <h3 style={{ fontSize: '16px', fontWeight: '500', margin: '28px 0 4px' }}>Otras cuentas del sistema</h3>
+          <p style={{ fontSize: '13px', color: 'var(--text3)', marginBottom: '12px' }}>
+            Al desactivar una cuenta pierde el acceso a los datos de inmediato. Siempre debe quedar al menos un administrador activo.
+          </p>
+          <div style={{ background: 'var(--bg2)', border: '1px solid var(--border)', borderRadius: '14px', overflow: 'auto' }}>
+            <table style={{ width: '100%', fontSize: '13px', borderCollapse: 'collapse' }}>
+              <thead>
+                <tr style={{ background: 'var(--bg3)' }}>
+                  {['Nombre', 'Correo', 'Rol', 'Estado', ''].map(h => (
+                    <th key={h} style={{ padding: '10px 16px', textAlign: 'left', fontSize: '11px', color: 'var(--text3)', textTransform: 'uppercase', letterSpacing: '.04em' }}>{h}</th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {otras.map(c => {
+                  const activa = c.activo !== false
+                  return (
+                    <tr key={c.id} style={{ borderTop: '1px solid var(--border)', opacity: activa ? 1 : 0.6 }}>
+                      <td style={{ padding: '12px 16px', fontWeight: 500 }}>{c.nombre}</td>
+                      <td style={{ padding: '12px 16px', color: 'var(--text3)' }}>{c.email}</td>
+                      <td style={{ padding: '12px 16px' }}>{ROLES[c.rol] ?? c.rol}</td>
+                      <td style={{ padding: '12px 16px' }}>
+                        <span style={{ fontSize: '11px', padding: '2px 8px', borderRadius: '99px', fontWeight: 500,
+                          background: activa ? 'var(--green-soft)' : 'var(--red-soft)', color: activa ? 'var(--green)' : 'var(--red)' }}>
+                          {activa ? 'Activo' : 'Inactivo'}
+                        </span>
+                      </td>
+                      <td style={{ padding: '12px 16px', whiteSpace: 'nowrap' }}>
+                        <button onClick={() => cambiarEstadoOtra(c)}
+                          style={{ background: 'transparent', border: '1px solid var(--border)', color: activa ? 'var(--red)' : 'var(--green)', borderRadius: '6px', padding: '4px 10px', fontSize: '12px' }}>
+                          {activa ? 'Desactivar' : 'Activar'}
+                        </button>
+                      </td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+          </div>
+        </>
       )}
     </div>
   )

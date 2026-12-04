@@ -50,7 +50,7 @@ const GRUPOS = [
     soloSubgerente: true,
     items: [
       { key: 'logs', icon: '🔍', label: 'Actividad' },
-      { key: 'subgerentes', icon: '🔑', label: 'Subgerentes' },
+      { key: 'subgerentes', icon: '🔑', label: 'Cuentas' },
     ],
   },
 ]
