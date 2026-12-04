@@ -78,6 +78,8 @@ export default function PerfilDimensionador() {
 
   // Una orden lista cuyo aviso falló (acepta el aviso pero no salió) se puede reintentar
   const avisoPendiente = (o) => o.acepta_aviso && !o.avisado_en
+  // Días enteros desde que quedó lista (para recordar que hay que marcarla como retirada)
+  const diasEnEspera = (o) => Math.floor((Date.now() - new Date(o.lista_en).getTime()) / 86400000)
 
   function Detalle({ o }) {
     const dia = etiquetaDia(o.fecha_agendada, hoy)
@@ -182,7 +184,7 @@ export default function PerfilDimensionador() {
 
         {listas.length > 0 && (
           <section aria-label="Listas para retirar">
-            <h2 style={{ fontSize: '18px', fontWeight: 700, marginBottom: '4px' }}>Listas para retirar</h2>
+            <h2 style={{ fontSize: '18px', fontWeight: 700, marginBottom: '4px' }}>Listas para retirar ({listas.length})</h2>
             <p style={{ fontSize: '13px', color: 'var(--text3)', marginBottom: '12px' }}>
               Cuando el cliente venga a buscar sus planchas, márcala como retirada. Con eso se borra su teléfono.
             </p>
@@ -195,6 +197,11 @@ export default function PerfilDimensionador() {
                     <p style={{ fontSize: '12px', marginTop: '8px', color: avisoPendiente(o) ? 'var(--amber)' : 'var(--green)', fontWeight: 600 }}>
                       {o.avisado_en ? `📲 Aviso enviado a las ${hora(o.avisado_en)}` : avisoPendiente(o) ? '⚠️ El aviso no salió: reintenta' : `✅ Lista a las ${hora(o.lista_en)}`}
                     </p>
+                    {diasEnEspera(o) >= 3 && (
+                      <p style={{ fontSize: '12px', marginTop: '6px', color: 'var(--amber)', fontWeight: 600 }}>
+                        ⏳ Lleva {diasEnEspera(o)} días lista. Si ya la retiraron, márcala como retirada.
+                      </p>
+                    )}
                     <div style={{ display: 'flex', gap: '10px', marginTop: '12px', flexWrap: 'wrap' }}>
                       {avisoPendiente(o) && (
                         <button onClick={() => avisar(o)} disabled={!!accion} style={{ ...btnGrande, opacity: accion ? 0.6 : 1 }}>

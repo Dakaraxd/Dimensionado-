@@ -1,7 +1,6 @@
 import { useState, useEffect, useMemo } from 'react'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../context/AuthContext'
-import { registrarLog } from '../lib/logger'
 import { PLANCHA_W_DEFAULT, PLANCHA_H_DEFAULT } from '../lib/optimizador'
 import EditorCortes from '../components/EditorCortes'
 import { PERIODOS_REPORTES, TZ, diaDe, horaDe, limites, etiquetaDia } from '../lib/periodos'
@@ -200,11 +199,7 @@ export default function HistorialVentas() {
     if (!confirm('¿Anular esta venta? La orden quedará registrada como anulada y las planchas volverán al stock.')) return
     const { error: err } = await supabase.from('ordenes').update({ estado: 'cancelada' }).eq('id', o.id)
     if (err) { alert('No se pudo anular la venta'); return }
-    await registrarLog({
-      accion: 'ELIMINAR',
-      entidad: 'orden',
-      detalle: { orden_id: o.id, nro_boleta: o.nro_boleta, cantidad: o.cantidad, plancha: `${o.tipo?.nombre ?? ''} ${o.tipo?.medida ?? ''}`.trim() }
-    }, profile)
+    // El registro de la anulación lo escribe la base de datos
     setOrdenes(prev => prev.map(x => (x.id === o.id ? { ...x, estado: 'cancelada' } : x)))
   }
 

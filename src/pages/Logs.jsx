@@ -38,10 +38,12 @@ function descripcionLegible(accion, entidad, detalle) {
   if (!detalle) return null
 
   if (entidad === 'orden') {
-    if (accion === 'CREAR') return `${detalle.cantidad} planchas de ${detalle.plancha} para el ${detalle.fecha_agendada ? new Date(detalle.fecha_agendada + 'T12:00:00').toLocaleDateString('es-CL', { weekday: 'long', day: 'numeric', month: 'long' }) : ''}`
-    if (accion === 'APROBAR') return `${detalle.cantidad} planchas de ${detalle.plancha} — Boleta #${detalle.nro_boleta}`
-    if (accion === 'CANCELAR') return `${detalle.cantidad} planchas de ${detalle.plancha}${detalle.motivo ? ` — ${detalle.motivo}` : ''}`
-    if (accion === 'ELIMINAR') return `${detalle.cantidad} planchas de ${detalle.plancha}`
+    // Si otra persona actuó sobre la orden de un compañero, el registro lo indica
+    const deOtro = detalle.de_otro_vendedor ? ` · orden de ${detalle.de_otro_vendedor}` : ''
+    if (accion === 'CREAR') return `${detalle.cantidad} planchas de ${detalle.plancha}${detalle.fecha_agendada ? ` para el ${new Date(detalle.fecha_agendada + 'T12:00:00').toLocaleDateString('es-CL', { weekday: 'long', day: 'numeric', month: 'long' })}` : ''}`
+    if (accion === 'APROBAR') return `${detalle.cantidad} planchas de ${detalle.plancha} — Boleta #${detalle.nro_boleta}${deOtro}`
+    if (accion === 'CANCELAR') return `${detalle.cantidad} planchas de ${detalle.plancha}${detalle.motivo ? ` — ${detalle.motivo}` : ''}${deOtro}`
+    if (accion === 'ELIMINAR') return `${detalle.cantidad} planchas de ${detalle.plancha}${detalle.nro_boleta ? ` — Boleta #${detalle.nro_boleta}` : ''}${deOtro}`
   }
 
   if (entidad === 'stock') {

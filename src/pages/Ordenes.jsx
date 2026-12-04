@@ -1,7 +1,6 @@
 import { useState, useEffect } from 'react'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../context/AuthContext'
-import { registrarLog } from '../lib/logger'
 import { hoyChile } from '../lib/fechas'
 
 // Bandeja de órdenes pendientes de boleta. Las ventas nuevas se registran y aprueban de una
@@ -70,16 +69,7 @@ export default function Ordenes({ onNuevaVenta }) {
     if (error) {
       setError('Error al aprobar la orden')
     } else {
-      await registrarLog({
-        accion: 'APROBAR',
-        entidad: 'orden',
-        detalle: {
-          orden_id: orden.id,
-          nro_boleta: boleta.trim(),
-          cantidad: orden.cantidad,
-          plancha: orden.tipo?.nombre + ' ' + orden.tipo?.medida
-        }
-      }, profile)
+      // El registro de la aprobación lo escribe la base de datos
       setAprobando(null)
       setBoleta('')
       fetchOrdenes()
@@ -92,16 +82,7 @@ export default function Ordenes({ onNuevaVenta }) {
     if (!confirm('¿Cancelar esta orden?')) return
     const { error } = await supabase.from('ordenes').update({ estado: 'cancelada' }).eq('id', orden.id)
     if (error) { setError('Error al cancelar la orden'); return }
-    await registrarLog({
-      accion: 'CANCELAR',
-      entidad: 'orden',
-      detalle: {
-        orden_id: orden.id,
-        cantidad: orden.cantidad,
-        plancha: orden.tipo?.nombre + ' ' + orden.tipo?.medida,
-        fecha_agendada: orden.fecha_agendada
-      }
-    }, profile)
+    // El registro de la cancelación lo escribe la base de datos
     fetchOrdenes()
     fetchCuota()
   }

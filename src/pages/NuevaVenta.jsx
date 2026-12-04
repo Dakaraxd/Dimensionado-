@@ -305,20 +305,7 @@ export default function NuevaVenta({ onNavegar }) {
     }
 
     const nombrePlancha = `${plancha.plancha_nombre} ${plancha.plancha_medida ?? ''}`.trim()
-    await registrarLog({
-      accion: 'CREAR', entidad: 'orden',
-      detalle: {
-        cantidad: cantidadFinal, plancha: nombrePlancha, cliente: cliente.nombre.trim(),
-        fecha_agendada: cortes ? fecha : null,
-        servicios: serviciosSel.length > 0 ? servicios.filter(s => serviciosSel.includes(s.id)).map(s => s.nombre).join(', ') : null
-      }
-    }, profile)
-    if (!enEspera) {
-      await registrarLog({
-        accion: 'APROBAR', entidad: 'orden',
-        detalle: { orden_id: orden.id, nro_boleta: boleta.trim(), cantidad: cantidadFinal, plancha: nombrePlancha }
-      }, profile)
-    }
+    // Crear y aprobar la orden los registra la base de datos (no se pueden falsificar desde el navegador)
     if (cortes) {
       await registrarLog({ accion: 'CREAR', entidad: 'proyecto', detalle: { cliente: cliente.nombre.trim(), plancha: nombrePlancha } }, profile)
     }
