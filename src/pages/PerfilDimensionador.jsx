@@ -200,7 +200,7 @@ export default function PerfilDimensionador() {
                     <p style={{ fontSize: '12px', marginTop: '8px', color: avisoPendiente(o) ? 'var(--amber)' : 'var(--green)', fontWeight: 600 }}>
                       {o.avisado_en ? `📲 Aviso enviado a las ${hora(o.avisado_en)}` : avisoPendiente(o) ? '⚠️ El aviso no salió: reintenta' : `✅ Lista a las ${hora(o.lista_en)}`}
                     </p>
-                    {diasEnEspera(o) >= 3 && (
+                    {diasEnEspera(o) >= 7 && (
                       <p style={{ fontSize: '12px', marginTop: '6px', color: 'var(--amber)', fontWeight: 600 }}>
                         ⏳ Lleva {diasEnEspera(o)} días lista. Si ya la retiraron, márcala como retirada.
                       </p>
