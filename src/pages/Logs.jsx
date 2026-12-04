@@ -14,6 +14,11 @@ const accionConfig = {
   ACTIVAR:    { nombre: 'Activar',    bg: 'rgba(16,185,129,0.12)',  color: 'var(--green)',  icono: '🟢', texto: 'activó' },
   ACCESO:     { nombre: 'Acceso',     bg: 'rgba(37,99,235,0.1)',    color: 'var(--info)',   icono: '🔑', texto: 'ingresó con' },
   DESACTIVAR: { nombre: 'Desactivar', bg: 'rgba(107,114,128,0.12)', color: 'var(--text3)',  icono: '⭕', texto: 'desactivó' },
+  // Avisos al cliente y retiros (los escribe el servidor)
+  LISTA:         { nombre: 'Lista',         bg: 'rgba(16,185,129,0.12)',  color: 'var(--green)', icono: '✅', texto: 'dejó lista' },
+  AVISAR:        { nombre: 'Avisar',        bg: 'rgba(59,130,246,0.12)',  color: 'var(--info)',  icono: '📲', texto: 'avisó por WhatsApp sobre' },
+  AVISO_FALLIDO: { nombre: 'Aviso fallido', bg: 'rgba(245,158,11,0.14)',  color: 'var(--amber)', icono: '⚠️', texto: 'no pudo avisar por WhatsApp sobre' },
+  RETIRAR:       { nombre: 'Retirar',       bg: 'rgba(16,185,129,0.12)',  color: 'var(--green)', icono: '📦', texto: 'marcó como retirada' },
 }
 const configPorDefecto = { nombre: 'Acción', bg: 'var(--bg3)', color: 'var(--text3)', icono: '📝', texto: 'realizó una acción en' }
 
@@ -44,6 +49,19 @@ function descripcionLegible(accion, entidad, detalle) {
     if (accion === 'APROBAR') return `${detalle.cantidad} planchas de ${detalle.plancha} — Boleta #${detalle.nro_boleta}${deOtro}`
     if (accion === 'CANCELAR') return `${detalle.cantidad} planchas de ${detalle.plancha}${detalle.motivo ? ` — ${detalle.motivo}` : ''}${deOtro}`
     if (accion === 'ELIMINAR') return `${detalle.cantidad} planchas de ${detalle.plancha}${detalle.nro_boleta ? ` — Boleta #${detalle.nro_boleta}` : ''}${deOtro}`
+    // Referencia corta de la orden (los registros de aviso solo guardan su identificador)
+    const ref = detalle.orden_id ? ` · orden ${String(detalle.orden_id).slice(0, 8)}` : ''
+    if (accion === 'AVISAR') return `El cliente recibió el WhatsApp de que sus planchas están listas${ref}`
+    if (accion === 'LISTA') return `Orden lista; el cliente no aceptó el aviso por WhatsApp${ref}`
+    if (accion === 'RETIRAR') return `El cliente retiró sus planchas; se borró su teléfono${ref}`
+    if (accion === 'AVISO_FALLIDO') {
+      const motivo = detalle.motivo === 'telefono_invalido' ? 'el teléfono guardado no es válido'
+        : detalle.codigo_meta === 190 ? 'WhatsApp rechazó la conexión (token vencido)'
+        : detalle.codigo_meta === 132001 ? 'la plantilla del mensaje no está disponible'
+        : detalle.codigo_meta === 131030 ? 'el número no está autorizado en modo de prueba'
+        : 'WhatsApp no aceptó el envío'
+      return `No se pudo enviar el WhatsApp: ${motivo}${ref}`
+    }
   }
 
   if (entidad === 'stock') {

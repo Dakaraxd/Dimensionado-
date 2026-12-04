@@ -78,8 +78,11 @@ export default function PerfilDimensionador() {
 
   // Una orden lista cuyo aviso falló (acepta el aviso pero no salió) se puede reintentar
   const avisoPendiente = (o) => o.acepta_aviso && !o.avisado_en
-  // Días enteros desde que quedó lista (para recordar que hay que marcarla como retirada)
-  const diasEnEspera = (o) => Math.floor((Date.now() - new Date(o.lista_en).getTime()) / 86400000)
+  // Días (calendario de Chile) desde que quedó lista, para recordar que hay que marcarla como retirada
+  const diasEnEspera = (o) => {
+    const dia = new Date(o.lista_en).toLocaleDateString('en-CA', { timeZone: 'America/Santiago' })
+    return Math.round((Date.parse(`${hoy}T12:00:00Z`) - Date.parse(`${dia}T12:00:00Z`)) / 86400000)
+  }
 
   function Detalle({ o }) {
     const dia = etiquetaDia(o.fecha_agendada, hoy)
