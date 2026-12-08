@@ -6,9 +6,7 @@ import { useAuth } from '../context/AuthContext'
 import { registrarLog } from '../lib/logger'
 import { restablecerPin } from '../lib/cuentas'
 import { restablecerClave } from '../lib/autorizacion'
-
-const ICONO_ROL = { administrador: '🛡️', subgerente: '🔑', vendedor: '🛒', solo_lectura: '👁️', dimensionador: '✂️' }
-const ROLES = { vendedor: 'Vendedor', administrador: 'Administrador', subgerente: 'Subgerente', solo_lectura: 'Solo lectura', dimensionador: 'Dimensionador' }
+import { ROL_NOMBRE as ROLES, ROL_ICONO as ICONO_ROL, ROL_COLOR as rolColor } from '../lib/roles'
 
 export default function Usuarios() {
   const { profile, user } = useAuth()
@@ -149,14 +147,6 @@ export default function Usuarios() {
     setExito(`Clave de autorización de ${u.nombre} restablecida`)
   }
 
-  const rolColor = {
-    subgerente: { bg: 'var(--info-soft)', color: 'var(--info)' },
-    administrador: { bg: 'var(--purple-soft)', color: 'var(--purple)' },
-    vendedor: { bg: 'var(--primary-soft)', color: 'var(--primary)' },
-    solo_lectura: { bg: 'var(--bg3)', color: 'var(--text3)' },
-    dimensionador: { bg: 'var(--amber-soft)', color: 'var(--amber)' }
-  }
-
   return (
     <div style={{ color: 'var(--text1)' }}>
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '20px' }}>
@@ -174,7 +164,7 @@ export default function Usuarios() {
         {[
           { icono: '👥', titulo: 'Usuarios', valor: usuarios.length, detalle: `${totalActivos} activos`, color: 'var(--primary)', soft: 'var(--primary-soft)' },
           { icono: '🛡️', titulo: 'Administradores', valor: porRol('administrador'), detalle: 'gestionan la tienda', color: 'var(--purple)', soft: 'var(--purple-soft)' },
-          { icono: '🛒', titulo: 'Vendedores', valor: porRol('vendedor'), detalle: 'atienden y venden', color: 'var(--primary)', soft: 'var(--primary-soft)' },
+          { icono: '🛒', titulo: 'Trabajadores', valor: porRol('vendedor'), detalle: 'atienden y venden', color: 'var(--primary)', soft: 'var(--primary-soft)' },
           { icono: '🔑', titulo: 'Subgerentes', valor: porRol('subgerente'), detalle: 'autorizan el stock', color: 'var(--info)', soft: 'var(--info-soft)' },
         ].map(t => (
           <div key={t.titulo} className="stat-card" style={{ '--c': t.color, '--cs': t.soft }}>
@@ -219,7 +209,7 @@ export default function Usuarios() {
             <div>
               <label style={{ display: 'block', fontSize: '12px', color: 'var(--text3)', marginBottom: '6px' }}>Rol</label>
               <select value={form.rol} onChange={e => setForm({ ...form, rol: e.target.value })}>
-                <option value="vendedor">Vendedor</option>
+                <option value="vendedor">Trabajador</option>
                 <option value="administrador">Administrador</option>
                 {!haySubgerente && <option value="subgerente">Subgerente</option>}
                 <option value="solo_lectura">Solo lectura</option>
@@ -305,7 +295,7 @@ export default function Usuarios() {
                       color: rolColor[u.rol]?.color ?? 'var(--text3)',
                       fontSize: '11px', padding: '3px 10px', borderRadius: '99px', fontWeight: '600', whiteSpace: 'nowrap', display: 'inline-flex', alignItems: 'center'
                     }}>
-                      {ICONO_ROL[u.rol] ?? ''} {u.rol?.replace('_', ' ')}
+                      {ICONO_ROL[u.rol] ?? ''} {ROLES[u.rol] ?? u.rol}
                     </span>
                   </td>
                   <td style={{ padding: '12px 16px' }}>

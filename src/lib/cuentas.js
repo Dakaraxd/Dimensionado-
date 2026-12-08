@@ -21,6 +21,13 @@ export function guardarCuenta(cuenta) {
   escribir([cuenta, ...leerCuentas().filter(c => c.user_id !== cuenta.user_id)])
 }
 
+// Actualiza el rol recordado de una cuenta sin cambiar el orden de la lista
+export function actualizarRol(userId, rol) {
+  const lista = leerCuentas()
+  if (!lista.some(c => c.user_id === userId && c.rol !== rol)) return
+  escribir(lista.map(c => (c.user_id === userId ? { ...c, rol } : c)))
+}
+
 export function quitarCuenta(userId) {
   escribir(leerCuentas().filter(c => c.user_id !== userId))
 }

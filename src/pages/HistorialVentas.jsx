@@ -76,7 +76,7 @@ export default function HistorialVentas() {
     // Se piden por páginas: Supabase corta en 1.000 filas y un año de ventas puede superarlas
     const [ords, proys] = await Promise.all([
       traerTodo((a, b) => supabase.from('ordenes').select(`
-          id, cantidad, estado, nro_boleta, nota, telefono_cliente, cliente_email, cliente_nombre, cliente_rut,
+          id, cantidad, estado, nro_boleta, nota, avisos_whatsapp, cliente_email, cliente_nombre, cliente_rut,
           creado_en, aprobado_en, fecha_agendada,
           vendedor:profiles!vendedor_id(nombre),
           aprobador:profiles!aprobado_por(nombre),
@@ -526,7 +526,7 @@ export default function HistorialVentas() {
                                   <Dato titulo="Cliente">
                                     {o.cliente_nombre || '—'}
                                     {o.cliente_rut && <span style={{ display: 'block', color: 'var(--text3)', fontSize: '12px' }}>RUT {o.cliente_rut}</span>}
-                                    {o.telefono_cliente && <span style={{ display: 'block', color: 'var(--text3)', fontSize: '12px' }}>📞 {o.telefono_cliente}</span>}
+                                    {o.avisos_whatsapp && <span style={{ display: 'block', color: 'var(--text3)', fontSize: '12px' }}>📲 Aviso por WhatsApp activo</span>}
                                     {o.cliente_email && <span style={{ display: 'block', color: 'var(--text3)', fontSize: '12px' }}>✉️ {o.cliente_email}</span>}
                                   </Dato>
                                   <Dato titulo="Plancha">{o.cantidad} × {o.tipo?.nombre} {o.tipo?.medida}

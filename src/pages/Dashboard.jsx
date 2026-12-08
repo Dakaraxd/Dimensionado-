@@ -3,7 +3,8 @@ import { useAuth } from '../context/AuthContext'
 import { cuentaDe } from '../lib/cuentas'
 import CambiarUsuario from '../components/CambiarUsuario'
 import { ConfigurarPin } from '../components/CuentasRapidas'
-import { consultarPin, activarEquipo, guardarCuenta } from '../lib/cuentas'
+import { consultarPin, activarEquipo, guardarCuenta, actualizarRol } from '../lib/cuentas'
+import { nombreRol } from '../lib/roles'
 import { consultarClave } from '../lib/autorizacion'
 import ClaveSubgerente from '../components/ClaveSubgerente'
 import Inicio from './Inicio'
@@ -70,8 +71,11 @@ export default function Dashboard() {
   const [errorPin, setErrorPin] = useState('')
   const [invitacionOculta, setInvitacionOculta] = useState(() => sessionStorage.getItem('dimensionado.pin.omitido') === '1')
 
-  const usuario = { id: user?.id, nombre: profile?.nombre ?? user?.email, email: profile?.email ?? user?.email }
+  const usuario = { id: user?.id, nombre: profile?.nombre ?? user?.email, email: profile?.email ?? user?.email, rol: profile?.rol }
   const tienePin = !!user && !!cuentaDe(user.id)
+
+  // El selector de cuentas muestra el rol: se mantiene al día con el de la sesión actual
+  useEffect(() => { if (user?.id && profile?.rol) actualizarRol(user.id, profile.rol) }, [user?.id, profile?.rol])
 
   // Si este equipo no está vinculado, se consulta si la persona ya tiene un PIN para ofrecer "activar" en vez de "crear"
   useEffect(() => {
@@ -98,7 +102,7 @@ export default function Dashboard() {
     const res = await activarEquipo({ secreto: cuentaDe(usuario.id)?.secreto })
     setActivando(false)
     if (res.error) { setErrorPin(res.error); return }
-    guardarCuenta({ user_id: usuario.id, nombre: usuario.nombre, email: usuario.email, secreto: res.secreto })
+    guardarCuenta({ user_id: usuario.id, nombre: usuario.nombre, email: usuario.email, rol: usuario.rol, secreto: res.secreto })
     refrescar(n => n + 1)
   }
   const accionPin = () => (!tienePin && pinEnServidor ? activarAqui() : setPinAbierto(true))
@@ -146,7 +150,7 @@ export default function Dashboard() {
         <div className="sidebar-footer">
           <p style={{ fontSize: '13px', fontWeight: '600', color: 'var(--text1)' }}>{profile?.nombre}</p>
           <p style={{ fontSize: '11px', color: 'var(--text3)', textTransform: 'capitalize', marginBottom: '8px' }}>
-            {profile?.rol?.replace('_', ' ')}
+            {nombreRol(profile?.rol)}
           </p>
           <button onClick={() => setSelectorAbierto(true)}
             style={{

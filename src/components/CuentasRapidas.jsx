@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { accederConPin, vincularEquipo, guardarCuenta, cuentaDe } from '../lib/cuentas'
+import { ROL_ICONO, ROL_COLOR, nombreRol } from '../lib/roles'
 
 const COLORES = ['#e30613', '#004b9b', '#15803d', '#7c3aed', '#db2777', '#0891b2', '#b45309']
 
@@ -31,6 +32,7 @@ export function ListaCuentas({ cuentas, actualId, onElegir, onQuitar }) {
                   {esActual && <span style={{ marginLeft: '8px', fontSize: '10px', fontWeight: 600, color: 'var(--green)', background: 'var(--green-soft)', padding: '2px 8px', borderRadius: '99px' }}>Sesión actual</span>}
                 </p>
                 <p style={{ fontSize: '12px', color: 'var(--text3)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{c.email}</p>
+                {c.rol && <InsigniaRol rol={c.rol} />}
               </div>
             </button>
             {onQuitar && (
@@ -41,6 +43,16 @@ export function ListaCuentas({ cuentas, actualId, onElegir, onQuitar }) {
         )
       })}
     </div>
+  )
+}
+
+// Rol de la cuenta, con el mismo color que en la pantalla de usuarios
+export function InsigniaRol({ rol }) {
+  const col = ROL_COLOR[rol] ?? { bg: 'var(--bg3)', color: 'var(--text3)' }
+  return (
+    <span style={{ display: 'inline-block', marginTop: '3px', background: col.bg, color: col.color, fontSize: '11px', fontWeight: 600, padding: '2px 9px', borderRadius: '99px', whiteSpace: 'nowrap' }}>
+      {ROL_ICONO[rol] ?? ''} {nombreRol(rol)}
+    </span>
   )
 }
 
@@ -81,7 +93,8 @@ export function PinDialogo({ cuenta, onCerrar, onExito }) {
       <form onSubmit={confirmar} style={{ textAlign: 'center' }}>
         <div style={{ display: 'flex', justifyContent: 'center', marginBottom: '10px' }}><Avatar nombre={cuenta.nombre} tamano={56} /></div>
         <p style={{ fontSize: '16px', fontWeight: 600 }}>{cuenta.nombre}</p>
-        <p style={{ fontSize: '12px', color: 'var(--text3)', marginBottom: '18px' }}>{cuenta.email}</p>
+        <p style={{ fontSize: '12px', color: 'var(--text3)', marginBottom: cuenta.rol ? '6px' : '18px' }}>{cuenta.email}</p>
+        {cuenta.rol && <div style={{ marginBottom: '14px' }}><InsigniaRol rol={cuenta.rol} /></div>}
         <label style={{ display: 'block', fontSize: '12px', color: 'var(--text3)', marginBottom: '8px' }}>Ingresa tu PIN para continuar</label>
         <input type="password" inputMode="numeric" autoComplete="off" autoFocus maxLength={4} value={pin}
           onChange={e => setPin(e.target.value.replace(/\D/g, ''))} placeholder="••••" style={inputPin} />
@@ -115,7 +128,7 @@ export function ConfigurarPin({ usuario, onCerrar, onListo, requierePinActual = 
     const res = await vincularEquipo({ pin, secreto: existente?.secreto, pinActual: requierePinActual ? pinActual : undefined })
     setCargando(false)
     if (res.error) { setError(res.error); return }
-    guardarCuenta({ user_id: usuario.id, nombre: usuario.nombre, email: usuario.email, secreto: res.secreto })
+    guardarCuenta({ user_id: usuario.id, nombre: usuario.nombre, email: usuario.email, rol: usuario.rol, secreto: res.secreto })
     onListo?.()
     onCerrar()
   }

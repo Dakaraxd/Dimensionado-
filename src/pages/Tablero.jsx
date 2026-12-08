@@ -69,7 +69,7 @@ export default function Tablero() {
         cantidad,
         fecha_agendada,
         aprobado_en,
-        telefono_cliente,
+        avisos_whatsapp,
         nota,
         estado,
         nro_boleta,
@@ -301,7 +301,7 @@ export default function Tablero() {
                               {o.tipo?.nombre} {o.tipo?.medida}
                             </div>
                             <div style={{ color: 'var(--amber)' }}>{o.cantidad} planchas</div>
-                            {puedeVerContacto && o.telefono_cliente && <div style={{ color: 'var(--text3)', marginTop: '2px' }}>📞 {o.telefono_cliente}</div>}
+                            {puedeVerContacto && o.avisos_whatsapp && <div style={{ color: 'var(--text3)', marginTop: '2px' }}>📲 Aviso por WhatsApp</div>}
                             {o.nota && <div style={{ color: 'var(--text3)' }}>📝 {o.nota}</div>}
                             <div style={{ color: 'var(--text3)', marginTop: '2px' }}>👤 {o.vendedor?.nombre}</div>
                           </div>
@@ -323,7 +323,7 @@ export default function Tablero() {
                               {o.tipo?.nombre} {o.tipo?.medida}
                             </div>
                             <div style={{ color: 'var(--green)' }}>{o.cantidad} planchas</div>
-                            {puedeVerContacto && o.telefono_cliente && <div style={{ color: 'var(--text3)', marginTop: '2px' }}>📞 {o.telefono_cliente}</div>}
+                            {puedeVerContacto && o.avisos_whatsapp && <div style={{ color: 'var(--text3)', marginTop: '2px' }}>📲 Aviso por WhatsApp</div>}
                             {o.nota && <div style={{ color: 'var(--text3)' }}>📝 {o.nota}</div>}
                             <div style={{ color: 'var(--text3)', marginTop: '2px' }}>👤 {o.vendedor?.nombre}</div>
                           </div>

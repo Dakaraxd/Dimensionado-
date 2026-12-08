@@ -29,6 +29,7 @@ const entidadTexto = {
   usuario:  'un usuario',
   proyecto: 'un proyecto de dimensionado',
   sesion:   'acceso rápido con PIN',
+  planificacion: 'el tablero del mes',
 }
 const entidadChip = {
   orden:    { icono: '🧾', nombre: 'Órdenes' },
@@ -37,6 +38,7 @@ const entidadChip = {
   usuario:  { icono: '👤', nombre: 'Usuarios' },
   proyecto: { icono: '✂️', nombre: 'Dimensionado' },
   sesion:   { icono: '🔐', nombre: 'Accesos' },
+  planificacion: { icono: '📅', nombre: 'Tablero' },
 }
 
 function descripcionLegible(accion, entidad, detalle) {
@@ -88,6 +90,14 @@ function descripcionLegible(accion, entidad, detalle) {
 
   if (entidad === 'sesion') return 'Cambio rápido de usuario en un equipo vinculado'
 
+  if (entidad === 'planificacion') {
+    const dia = detalle.fecha ? new Date(detalle.fecha + 'T12:00:00').toLocaleDateString('es-CL', { weekday: 'long', day: 'numeric', month: 'long' }) : ''
+    const n = (x) => `${x} dimensionador${x === 1 ? '' : 'es'}`
+    if (accion === 'CREAR') return `Asignó ${n(detalle.dimensionadores)} el ${dia}`
+    if (accion === 'EDITAR') return `Cambió de ${n(detalle.dimensionadores_anterior)} a ${n(detalle.dimensionadores)} el ${dia}`
+    if (accion === 'ELIMINAR') return `Quitó los cupos del ${dia} (${n(detalle.dimensionadores)})`
+  }
+
   if (entidad === 'proyecto') {
     if (accion === 'CREAR') return `Cliente ${detalle.cliente} — ${detalle.plancha ?? ''}`
     if (accion === 'ELIMINAR') return `Cliente ${detalle.cliente} — ${detalle.plancha ?? ''}`
@@ -107,6 +117,94 @@ function tiempoRelativo(iso) {
 
 const POR_PAGINA = 40
 
+// Cambios del tablero hechos por la misma persona con pocos minutos entre uno y otro se muestran como un solo bloque
+// (en la base de datos siguen guardados uno por uno).
+const VENTANA_MIN = 10
+function agruparPlanificacion(lista) {
+  const salida = []
+  const actuales = new Map() // persona → bloque que se está armando
+  for (const l of lista) {
+    if (l.entidad !== 'planificacion') { salida.push(l); continue }
+    const g = actuales.get(l.usuario_id)
+    if (g && new Date(g.desde) - new Date(l.creado_en) <= VENTANA_MIN * 60000) {
+      g.items.push(l)
+      g.desde = l.creado_en
+    } else {
+      const nuevo = { grupo: true, id: l.id, usuario_id: l.usuario_id, usuario_nombre: l.usuario_nombre, creado_en: l.creado_en, desde: l.creado_en, items: [l] }
+      actuales.set(l.usuario_id, nuevo)
+      salida.push(nuevo)
+    }
+  }
+  return salida.map(b => (b.grupo && b.items.length === 1 ? b.items[0] : b))
+}
+
+const diaCorto = (fecha) => fecha ? new Date(fecha + 'T12:00:00').toLocaleDateString('es-CL', { weekday: 'short', day: 'numeric', month: 'short' }) : '—'
+const plural = (n, uno, varios) => `${n} ${n === 1 ? uno : varios}`
+
+// Bloque único para varios cambios seguidos de dimensionadores en el tablero; el detalle se abre a pedido
+function GrupoPlanificacion({ b, i, abierto, alternar, nuevo }) {
+  const n = (a) => b.items.filter(x => x.accion === a).length
+  const resumen = [
+    n('CREAR') > 0 && plural(n('CREAR'), 'asignado', 'asignados'),
+    n('EDITAR') > 0 && plural(n('EDITAR'), 'cambiado', 'cambiados'),
+    n('ELIMINAR') > 0 && plural(n('ELIMINAR'), 'quitado', 'quitados'),
+  ].filter(Boolean).join(' · ')
+  const dias = new Set(b.items.map(x => x.detalle?.fecha)).size
+  const detalle = [...b.items].sort((x, y) => String(x.detalle?.fecha).localeCompare(String(y.detalle?.fecha)))
+  const cfg = accionConfig.EDITAR
+  const rel = tiempoRelativo(b.creado_en)
+  const hora = horaDe(b.desde) === horaDe(b.creado_en) ? horaDe(b.creado_en) : `${horaDe(b.desde)} – ${horaDe(b.creado_en)}`
+  const texto = (x) => {
+    const d = x.detalle ?? {}
+    if (x.accion === 'CREAR') return `asignó ${plural(d.dimensionadores, 'dimensionador', 'dimensionadores')}`
+    if (x.accion === 'EDITAR') return `cambió de ${d.dimensionadores_anterior} a ${d.dimensionadores}`
+    return `quitó los cupos (${d.dimensionadores})`
+  }
+  return (
+    <div className={`act-item${nuevo ? ' nuevo' : ''}`} style={{ '--c': cfg.color, '--cs': cfg.bg, '--i': i }}>
+      <div className="act-nodo" aria-hidden="true">📅</div>
+      <div className="act-tarjeta">
+        <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+          <Avatar nombre={b.usuario_nombre} tamano={30} />
+          <p style={{ flex: 1, minWidth: '180px', fontSize: '14px', lineHeight: 1.4 }}>
+            <span style={{ fontWeight: 700 }}>{b.usuario_nombre}</span>
+            {' '}actualizó los dimensionadores de{' '}
+            <span style={{ color: cfg.color, fontWeight: 600 }}>{plural(dias, 'día', 'días')} del tablero</span>
+          </p>
+          <div style={{ textAlign: 'right', flexShrink: 0 }}>
+            <p style={{ fontSize: '13px', fontWeight: 600, color: 'var(--text2)' }}>{hora}</p>
+            {rel && <p style={{ fontSize: '11px', color: 'var(--text3)' }}>{rel}</p>}
+          </div>
+        </div>
+        <p style={{ fontSize: '13px', color: 'var(--text2)', margin: '8px 0 0 40px', lineHeight: 1.45 }}>{resumen}</p>
+        <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', alignItems: 'center', margin: '9px 0 0 40px' }}>
+          <span className="etiqueta" style={{ background: cfg.bg, color: cfg.color }}>{plural(b.items.length, 'cambio', 'cambios')}</span>
+          <span className="etiqueta neutra">📅 Tablero</span>
+          <button type="button" onClick={() => alternar(b.id)} aria-expanded={abierto}
+            style={{ background: 'transparent', border: 'none', color: 'var(--primary)', fontSize: '12px', fontWeight: 600, padding: '2px 6px' }}>
+            {abierto ? 'Ocultar detalle ▴' : 'Ver detalle ▾'}
+          </button>
+        </div>
+        {abierto && (
+          <div className="entrada" style={{ margin: '10px 0 0 40px', background: 'var(--bg3)', borderRadius: '10px', padding: '6px 12px', maxHeight: '240px', overflowY: 'auto' }}>
+            {detalle.map(x => {
+              const c = accionConfig[x.accion] ?? configPorDefecto
+              return (
+                <div key={x.id} style={{ display: 'flex', alignItems: 'center', gap: '10px', padding: '6px 0', borderTop: '1px solid var(--border)', fontSize: '12px' }}>
+                  <span style={{ width: '7px', height: '7px', borderRadius: '50%', background: c.color, flexShrink: 0 }} />
+                  <span style={{ fontWeight: 600, color: 'var(--text1)', minWidth: '92px' }}>{diaCorto(x.detalle?.fecha)}</span>
+                  <span style={{ color: 'var(--text2)', flex: 1 }}>{texto(x)}</span>
+                  <span style={{ color: 'var(--text3)' }}>{horaDe(x.creado_en)}</span>
+                </div>
+              )
+            })}
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}
+
 export default function Logs() {
   const [logs, setLogs] = useState([])
   const [loading, setLoading] = useState(true)
@@ -114,6 +212,7 @@ export default function Logs() {
   const [filtroAccion, setFiltroAccion] = useState('Todas')
   const [filtroEntidad, setFiltroEntidad] = useState('Todas')
   const [limite, setLimite] = useState(POR_PAGINA)
+  const [abiertos, setAbiertos] = useState(() => new Set()) // bloques de cambios del tablero con el detalle desplegado
 
   useEffect(() => { fetchLogs() }, [])
 
@@ -166,7 +265,10 @@ export default function Logs() {
     }
   }, [logsFiltrados])
 
-  const visibles = logsFiltrados.slice(0, limite)
+  const bloques = useMemo(() => agruparPlanificacion(logsFiltrados), [logsFiltrados])
+  const visibles = bloques.slice(0, limite)
+  const alternar = (id) => setAbiertos(prev => { const s = new Set(prev); if (s.has(id)) s.delete(id); else s.add(id); return s })
+  const eventosDe = (items) => items.reduce((t, b) => t + (b.grupo ? b.items.length : 1), 0)
   const porDia = visibles.reduce((acc, l) => {
     const dia = diaDe(l.creado_en)
     ;(acc[dia] ??= []).push(l)
@@ -274,12 +376,15 @@ export default function Logs() {
           {Object.entries(porDia).map(([dia, items]) => (
             <div key={dia}>
               <div className="act-dia">
-                <span className="act-dia-pildora">📅 <span className="t">{etiquetaDia(dia)}</span> <span className="n">{items.length} evento{items.length === 1 ? '' : 's'}</span></span>
+                <span className="act-dia-pildora">📅 <span className="t">{etiquetaDia(dia)}</span> <span className="n">{eventosDe(items)} evento{eventosDe(items) === 1 ? '' : 's'}</span></span>
                 <span className="act-dia-linea" />
               </div>
 
               <div className="act-lista">
                 {items.map((l, i) => {
+                  if (l.grupo) {
+                    return <GrupoPlanificacion key={l.id} b={l} i={i} abierto={abiertos.has(l.id)} alternar={alternar} nuevo={l.id === idMasReciente} />
+                  }
                   const cfg = accionConfig[l.accion] ?? configPorDefecto
                   const desc = descripcionLegible(l.accion, l.entidad, l.detalle)
                   const ent = entidadChip[l.entidad]
@@ -313,11 +418,11 @@ export default function Logs() {
             </div>
           ))}
 
-          {logsFiltrados.length > limite && (
+          {bloques.length > limite && (
             <div style={{ textAlign: 'center' }}>
               <button onClick={() => setLimite(l => l + POR_PAGINA)}
                 style={{ background: 'var(--bg2)', border: '1px solid var(--border)', color: 'var(--text1)', borderRadius: '99px', padding: '10px 22px', fontSize: '13px', fontWeight: 600 }}>
-                Mostrar {Math.min(POR_PAGINA, logsFiltrados.length - limite)} más ({logsFiltrados.length - limite} restantes)
+                Mostrar {Math.min(POR_PAGINA, bloques.length - limite)} más ({bloques.length - limite} restantes)
               </button>
             </div>
           )}
