@@ -10,6 +10,8 @@ import NumeroAnimado from '../components/NumeroAnimado'
 
 const card = { background: 'var(--bg2)', border: '1px solid var(--border)', borderRadius: '14px', padding: '18px' }
 const btnGrande = { background: 'var(--primary)', color: '#fff', border: 'none', borderRadius: '10px', padding: '12px 20px', fontSize: '15px', fontWeight: 600 }
+// Las órdenes se acomodan una al lado de la otra (en el celular, de a una)
+const rejilla = { display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))', gap: '12px', alignItems: 'start' }
 const btnSec = { background: 'var(--bg3)', color: 'var(--text1)', border: '1px solid var(--border)', borderRadius: '10px', padding: '12px 20px', fontSize: '15px', fontWeight: 500 }
 
 const fechaCorta = (ymd) => {
@@ -18,6 +20,10 @@ const fechaCorta = (ymd) => {
   return `${d}/${m}/${a}`
 }
 const hora = (iso) => new Date(iso).toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Santiago' })
+
+// "a las 06:24 p. m." si fue hoy; si no, con la fecha ("el 04/12/2026 a las 09:23 p. m.")
+const diaChile = (iso) => new Date(iso).toLocaleDateString('en-CA', { timeZone: 'America/Santiago' })
+const cuando = (iso, hoy) => (diaChile(iso) === hoy ? `a las ${hora(iso)}` : `el ${fechaCorta(diaChile(iso))} a las ${hora(iso)}`)
 
 function etiquetaDia(ymd, hoy) {
   if (ymd === hoy) return { texto: 'Hoy', color: 'var(--green)' }
@@ -29,17 +35,20 @@ export default function PerfilDimensionador() {
   const { profile, signOut } = useAuth()
   const [resumen, setResumen] = useState(null)
   const [ordenes, setOrdenes] = useState(null)
+  const [retiradas, setRetiradas] = useState([]) // retiradas de los últimos 3 días (se pueden deshacer)
+  const [verRetiradas, setVerRetiradas] = useState(false)
   const [errorCarga, setErrorCarga] = useState('')
-  const [accion, setAccion] = useState(null) // { id, tipo: 'avisar' | 'retirar', fase: 'confirmar' | 'enviando' }
+  const [accion, setAccion] = useState(null) // { id, tipo: 'avisar' | 'retirar' | 'deshacer', fase: 'confirmar' | 'enviando' }
   const [mensajes, setMensajes] = useState({}) // resultado de la última acción por orden
   const hoy = hoyChile()
 
   const cargar = useCallback(async () => {
-    const [r, o] = await Promise.all([supabase.rpc('resumen_dimensionador'), supabase.rpc('ordenes_dimensionador')])
+    const [r, o, rt] = await Promise.all([supabase.rpc('resumen_dimensionador'), supabase.rpc('ordenes_dimensionador'), supabase.rpc('ordenes_retiradas_dimensionador')])
     if (r.error || o.error) { setErrorCarga('No se pudieron cargar tus órdenes. Revisa tu conexión e intenta de nuevo.'); return }
     setErrorCarga('')
     setResumen(r.data?.[0] ?? { planchas_vendidas_hoy: 0, ordenes_en_espera: 0, ordenes_avisadas_hoy: 0 })
     setOrdenes(o.data ?? [])
+    setRetiradas(rt.error ? [] : (rt.data ?? [])) // si falla, solo se oculta la lista de retiradas
   }, [])
 
   // Se actualiza sola cada minuto y al volver a la pestaña
@@ -73,6 +82,14 @@ export default function PerfilDimensionador() {
     cargar()
   }
 
+  async function deshacer(o) {
+    setAccion({ id: o.id, tipo: 'deshacer', fase: 'enviando' })
+    const { error } = await supabase.rpc('deshacer_retiro', { p_orden: o.id })
+    setMensajes(m => ({ ...m, [o.id]: error ? { tipo: 'error', texto: 'No se pudo deshacer el retiro. Intenta de nuevo.' } : { tipo: 'ok', texto: 'La orden volvió a la lista ✅' } }))
+    setAccion(null)
+    cargar()
+  }
+
   const porPreparar = (ordenes ?? []).filter(o => !o.lista_en)
   const listas = (ordenes ?? []).filter(o => o.lista_en)
 
@@ -93,6 +110,7 @@ export default function PerfilDimensionador() {
         <p style={{ fontSize: '14px', marginTop: '6px' }}>
           🟫 {o.cantidad} × {o.plancha} {o.medida ?? ''}
         </p>
+        {o.aprobado_en && <p style={{ fontSize: '12px', color: 'var(--text3)', marginTop: '3px' }}>🧾 Aprobada {cuando(o.aprobado_en, hoy)}</p>}
         <p style={{ fontSize: '12px', marginTop: '4px' }}>
           <span style={{ color: dia.color, fontWeight: 600 }}>📅 {dia.texto}</span>
           <span style={{ color: 'var(--text3)' }}> · {o.acepta_aviso ? '📲 Aceptó aviso por WhatsApp' : 'Sin aviso por WhatsApp'}</span>
@@ -122,7 +140,7 @@ export default function PerfilDimensionador() {
         </button>
       </header>
 
-      <main style={{ maxWidth: '760px', margin: '0 auto', padding: '20px 16px 48px', display: 'flex', flexDirection: 'column', gap: '20px' }}>
+      <main style={{ maxWidth: '1120px', margin: '0 auto', padding: '20px 16px 48px', display: 'flex', flexDirection: 'column', gap: '20px' }}>
         {errorCarga && (
           <div style={{ ...card, borderColor: 'var(--red)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px', flexWrap: 'wrap' }}>
             <p style={{ fontSize: '13px', color: 'var(--red)' }}>{errorCarga}</p>
@@ -154,7 +172,7 @@ export default function PerfilDimensionador() {
           {ordenes !== null && porPreparar.length === 0 && (
             <div style={{ ...card, textAlign: 'center', color: 'var(--text3)', fontSize: '14px' }}>No tienes órdenes pendientes. 🎉</div>
           )}
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+          <div style={rejilla}>
             {porPreparar.map(o => {
               const activa = accion?.id === o.id
               return (
@@ -191,7 +209,7 @@ export default function PerfilDimensionador() {
             <p style={{ fontSize: '13px', color: 'var(--text3)', marginBottom: '12px' }}>
               Cuando el cliente venga a buscar sus planchas, márcala como retirada. Con eso se borra su teléfono.
             </p>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+            <div style={rejilla}>
               {listas.map(o => {
                 const activa = accion?.id === o.id
                 return (
@@ -227,6 +245,51 @@ export default function PerfilDimensionador() {
                 )
               })}
             </div>
+          </section>
+        )}
+
+        {retiradas.length > 0 && (
+          <section aria-label="Retiradas recientes">
+            <button onClick={() => setVerRetiradas(v => !v)} aria-expanded={verRetiradas}
+              style={{ ...btnSec, width: '100%', textAlign: 'left', display: 'flex', justifyContent: 'space-between' }}>
+              <span>📦 Retiradas recientes ({retiradas.length})</span><span>{verRetiradas ? '▴' : '▾'}</span>
+            </button>
+            {verRetiradas && (
+              <div className="entrada" style={{ marginTop: '12px' }}>
+                <p style={{ fontSize: '13px', color: 'var(--text3)', marginBottom: '12px' }}>
+                  Si marcaste una por error, puedes deshacerlo durante 3 días. El teléfono del cliente ya se borró, así que no recibirá aviso por WhatsApp.
+                </p>
+                <div style={rejilla}>
+                  {retiradas.map(o => {
+                    const activa = accion?.id === o.id
+                    return (
+                      <div key={o.id} style={card}>
+                        <p style={{ fontSize: '15px', fontWeight: 600 }}>{o.cliente_nombre}</p>
+                        <p style={{ fontSize: '13px', color: 'var(--text3)' }}>
+                          🟫 {o.cantidad} × {o.plancha} {o.medida ?? ''}{o.nro_boleta ? ` · Boleta ${o.nro_boleta}` : ''}
+                        </p>
+                        <p style={{ fontSize: '12px', color: 'var(--text3)', marginTop: '3px' }}>
+                          📦 Retirada {cuando(o.retirada_en, hoy)}{o.aprobado_en ? ` · 🧾 Aprobada ${cuando(o.aprobado_en, hoy)}` : ''}
+                        </p>
+                        <div style={{ display: 'flex', gap: '10px', marginTop: '10px', flexWrap: 'wrap' }}>
+                          {activa && accion.fase === 'confirmar' ? (
+                            <>
+                              <button onClick={() => deshacer(o)} style={btnGrande}>Sí, deshacer</button>
+                              <button onClick={() => setAccion(null)} style={btnSec}>Cancelar</button>
+                            </>
+                          ) : (
+                            <button onClick={() => setAccion({ id: o.id, tipo: 'deshacer', fase: 'confirmar' })} disabled={!!accion} style={{ ...btnSec, opacity: accion ? 0.6 : 1 }}>
+                              {activa && accion.fase === 'enviando' ? 'Guardando…' : '↩ Deshacer retiro'}
+                            </button>
+                          )}
+                        </div>
+                        <Mensaje id={o.id} />
+                      </div>
+                    )
+                  })}
+                </div>
+              </div>
+            )}
           </section>
         )}
       </main>

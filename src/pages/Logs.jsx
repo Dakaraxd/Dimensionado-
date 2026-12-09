@@ -19,6 +19,7 @@ const accionConfig = {
   AVISAR:        { nombre: 'Avisar',        bg: 'rgba(59,130,246,0.12)',  color: 'var(--info)',  icono: '📲', texto: 'avisó por WhatsApp sobre' },
   AVISO_FALLIDO: { nombre: 'Aviso fallido', bg: 'rgba(245,158,11,0.14)',  color: 'var(--amber)', icono: '⚠️', texto: 'no pudo avisar por WhatsApp sobre' },
   RETIRAR:       { nombre: 'Retirar',       bg: 'rgba(16,185,129,0.12)',  color: 'var(--green)', icono: '📦', texto: 'marcó como retirada' },
+  DESHACER_RETIRO: { nombre: 'Deshacer retiro', bg: 'rgba(245,158,11,0.14)', color: 'var(--amber)', icono: '↩️', texto: 'deshizo el retiro de' },
 }
 const configPorDefecto = { nombre: 'Acción', bg: 'var(--bg3)', color: 'var(--text3)', icono: '📝', texto: 'realizó una acción en' }
 
@@ -55,6 +56,7 @@ function descripcionLegible(accion, entidad, detalle) {
     const ref = detalle.orden_id ? ` · orden ${String(detalle.orden_id).slice(0, 8)}` : ''
     if (accion === 'AVISAR') return `El cliente recibió el WhatsApp de que sus planchas están listas${ref}`
     if (accion === 'LISTA') return `Orden lista; el cliente no aceptó el aviso por WhatsApp${ref}`
+    if (accion === 'DESHACER_RETIRO') return `Se marcó por error: la orden volvió a la lista (el teléfono no se recupera)${ref}`
     if (accion === 'RETIRAR') return `El cliente retiró sus planchas; se borró su teléfono${ref}`
     if (accion === 'AVISO_FALLIDO') {
       const motivo = detalle.motivo === 'telefono_invalido' ? 'el teléfono guardado no es válido'
