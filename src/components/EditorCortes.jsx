@@ -534,8 +534,9 @@ export default function EditorCortes({ cliente, plancha, inicial, soloLectura = 
     const usada = p.cortes.reduce((s, c) => s + c.w * c.h, 0)
     return Math.round((usada / (dimensiones.w * dimensiones.h)) * 100)
   }) ?? []
-  const etapasPor = resultado ? resultado.map(p => etapasDeCorte(p.cortes, dimensiones.w, dimensiones.h)) : []
+  // Las etapas que se muestran son las del plan de corte que se entrega (el de menos cortes)
   const planes = resultado ? resultado.map(p => planDeCorte(p.cortes, dimensiones.w, dimensiones.h)) : []
+  const etapasPor = planes
   const sobrantes = resultado ? analizarSobrante(resultado, dimensiones.w, dimensiones.h).porTablero : []
   const eficienciaPromedio = eficiencia.length
     ? Math.round(eficiencia.reduce((s, e) => s + e, 0) / eficiencia.length)

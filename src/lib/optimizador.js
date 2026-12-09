@@ -6,7 +6,7 @@
 // rectángulo limpio, grande y lo más cuadrado que se pueda, sin "relieves".
 
 import { KERF } from './constantesCorte.js'
-import { etapasDeCorte } from './etapas.js'
+import { etapasDeCorte, planDeCorte } from './etapas.js'
 export { KERF }
 
 // Dimensiones por defecto de un tablero en cm (editables al dimensionar)
@@ -496,22 +496,46 @@ function empaquetarTirasVerticales(piezas, W, H, opciones) {
   }
 }
 
-// Mejor distribución en tiras: menos tableros y, a igualdad, el mejor retazo reutilizable. Es determinista.
+// Cantidad de cortes que lleva ejecutar una distribución (todos sus tableros)
+function cortesTotales(res, W, H) {
+  let total = 0
+  for (const p of res.planchas) {
+    const plan = planDeCorte(p.cortes, W, H)
+    total += plan.valido ? plan.pasos.length : 999
+  }
+  return total
+}
+
+// Diferencia de puntaje del retazo (de unos 110 posibles) que se considera "el mismo retazo":
+// entre distribuciones así de parecidas gana la que se corta con MENOS cortes.
+const TOLERANCIA_RETAZO = 0.5
+
+// Mejor distribución en tiras: menos tableros; luego el mejor retazo reutilizable; y entre retazos equivalentes,
+// la que necesita menos cortes. Es determinista.
 function calcularOrdenado(pendientes, W, H, giro, esfuerzo = 1) {
   const n = pendientes.length
   const azar = mulberry32(Math.round(W * 13 + H * 29 + n * 5 + pendientes.reduce((s, p) => s + p.largo * 7 + p.ancho * 3, 0)))
-  let mejor = null
-  let mejorPuntaje = null
+  let clave = null
+  let candidatas = [] // distribuciones con la mejor clave (tableros) y su puntaje de retazo
   const considerar = (res) => {
-    const clave = [res.noColocadas.length, res.planchas.length]
-    if (!mejor || clave[0] < mejor.clave[0] || (clave[0] === mejor.clave[0] && clave[1] < mejor.clave[1])) {
-      mejor = { res, clave }
-      mejorPuntaje = null
-    } else if (clave[0] === mejor.clave[0] && clave[1] === mejor.clave[1]) {
-      if (mejorPuntaje === null) mejorPuntaje = puntajeSobrante(mejor.res.planchas, W, H)
-      const p = puntajeSobrante(res.planchas, W, H)
-      if (p > mejorPuntaje + EPS) { mejor = { res, clave }; mejorPuntaje = p }
+    const c = [res.noColocadas.length, res.planchas.length]
+    if (!clave || c[0] < clave[0] || (c[0] === clave[0] && c[1] < clave[1])) {
+      clave = c
+      candidatas = [{ res, puntaje: null }]
+    } else if (c[0] === clave[0] && c[1] === clave[1]) {
+      candidatas.push({ res, puntaje: null })
     }
+  }
+  const elegirMejor = () => {
+    for (const c of candidatas) c.puntaje = puntajeSobrante(c.res.planchas, W, H)
+    const maximo = Math.max(...candidatas.map(c => c.puntaje))
+    let mejor = null
+    for (const c of candidatas) {
+      if (c.puntaje < maximo - TOLERANCIA_RETAZO) continue
+      c.cortes = cortesTotales(c.res, W, H)
+      if (!mejor || c.cortes < mejor.cortes || (c.cortes === mejor.cortes && c.puntaje > mejor.puntaje + EPS)) mejor = c
+    }
+    return mejor.res
   }
   const generar = (vertical, criterio, modoLider, conAzar) => {
     const f = vertical ? empaquetarTirasVerticales : empaquetarTiras
@@ -522,7 +546,7 @@ function calcularOrdenado(pendientes, W, H, giro, esfuerzo = 1) {
   for (let it = 0; it < iteraciones; it++) {
     generar(azar() < 0.5, CRITERIOS_TIRA[Math.floor(azar() * CRITERIOS_TIRA.length)], azar() < 0.5 ? 'densidad' : 'area', true)
   }
-  return mejor.res
+  return elegirMejor()
 }
 
 const CRITERIOS_TIRA = ['relleno', 'alta', 'area']

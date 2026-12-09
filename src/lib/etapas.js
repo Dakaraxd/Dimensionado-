@@ -162,6 +162,18 @@ function mejor(a, b) {
   return a.etapas < b.etapas || (a.etapas === b.etapas && a.cortes <= b.cortes) ? a : b
 }
 
+// Para el PLAN que se le entrega a quien corta: mientras se respete el máximo de 3 etapas, gana el plan con MENOS CORTES
+// (menos pasadas de sierra y mucho menos recorrido). Solo si alguno pasa de 3 etapas se prefiere el de menos etapas.
+const ETAPAS_MAX_PLAN = 3
+function mejorPlan(a, b) {
+  if (!a.valido) return b
+  if (!b.valido) return a
+  if (a.etapas <= ETAPAS_MAX_PLAN && b.etapas <= ETAPAS_MAX_PLAN) {
+    return a.cortes < b.cortes || (a.cortes === b.cortes && a.etapas <= b.etapas) ? a : b
+  }
+  return mejor(a, b)
+}
+
 // Analiza un tablero (la lista de piezas con x, y, w, h) probando empezar por tiras horizontales y por verticales
 export function etapasDeCorte(cortes, W, H) {
   return mejor(analizar(cortes, W, H, 'H'), analizar(cortes, W, H, 'V'))
@@ -169,7 +181,7 @@ export function etapasDeCorte(cortes, W, H) {
 
 // Lo mismo, pero con el plan de corte completo: `pasos` = [{ n, etapa, dir, medida, desde, linea, sobre, tipo }]
 export function planDeCorte(cortes, W, H) {
-  return mejor(analizar(cortes, W, H, 'H', true), analizar(cortes, W, H, 'V', true))
+  return mejorPlan(analizar(cortes, W, H, 'H', true), analizar(cortes, W, H, 'V', true))
 }
 
 const fmt = (n) => String(Math.round(n * 10) / 10).replace('.', ',')

@@ -3,7 +3,7 @@
 // El diagrama se dibuja como vectores (no depende de lo que haya en pantalla).
 import { maskRut } from './rut'
 import { analizarSobrante, describirForma } from './optimizador'
-import { etapasDeCorte, planDeCorte } from './etapas'
+import { planDeCorte } from './etapas'
 import { colorEtapa } from './coloresPlan'
 
 const COLORES = ['#4a9eff', '#34d399', '#fbbf24', '#f87171', '#a78bfa', '#22d3ee', '#fb923c', '#86efac', '#f472b6', '#67e8f9']
@@ -115,7 +115,7 @@ export async function generarPdfOrden(venta) {
       pdf.setFontSize(8); pdf.setFont('helvetica', 'normal'); gris()
       pdf.text(`${tablero.cortes.length} piezas · Cliente: ${cl.nombre ?? ''}`, margin, 25)
       const retazo = sobrantes[pi]?.area > 0 ? ` · Retazo reutilizable: ${Math.round(sobrantes[pi].w)} x ${Math.round(sobrantes[pi].h)} cm` : ''
-      const et = etapasDeCorte(tablero.cortes, W, H)
+      const et = planDeCorte(tablero.cortes, W, H)
       const etTxt = et.valido ? ` · ${et.etapas} etapa${et.etapas === 1 ? '' : 's'} de corte` : ''
       pdf.text(`Aprovechamiento: ${eficiencia[pi]}%${retazo}${etTxt}`, margin, 30)
       linea(33)

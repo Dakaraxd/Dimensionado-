@@ -122,5 +122,12 @@ const sola = planDeCorte([{ x: 0, y: 0, w: 100, h: 50 }], W, H)
 prueba('una sola pieza en la esquina: 2 cortes de sobrante', sola.valido && sola.pasos.length === 2 && sola.pasos.every(p => p.tipo === 'sobrante-final'))
 prueba('el tablero vacío no tiene cortes', planDeCorte([], W, H).pasos.length === 0)
 
+// Cortes mínimos: 3 piezas de 20x40 y 2 de 10x30 son una columna angosta. Antes el plan hacía 5 cortes horizontales de lado
+// a lado (10 cortes en total); ahora se corta primero UNA franja vertical y se sigue sobre ella (menos cortes y mucho menos sierra)
+const columna = calcularDistribucion([{ cantidad: 3, largo: 40, ancho: 20 }, { cantidad: 2, largo: 30, ancho: 10 }], W, H)
+const planCol = planDeCorte(columna.planchas[0].cortes, W, H)
+prueba('una columna angosta de piezas empieza con un solo corte vertical', planCol.valido && planCol.pasos[0].dir === 'V' && planCol.pasos[0].etapa === 1)
+prueba('esa columna se corta con 8 cortes o menos (antes 10) y 3 etapas como máximo', planCol.pasos.length <= 8 && planCol.etapas <= 3)
+
 console.log(`\nResultado: ${ok} correctas, ${mal} fallidas`)
 process.exit(mal ? 1 : 0)
