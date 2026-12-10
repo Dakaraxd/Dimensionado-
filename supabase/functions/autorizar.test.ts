@@ -213,16 +213,14 @@ Deno.test('Un error interno de la base no filtra detalles', async () => {
   assert(!r.error.includes('secreto_interno'))
 })
 
-Deno.test('Restablecer clave: solo administrador; después el subgerente crea una nueva sin pedir la anterior', async () => {
+Deno.test('Restablecer clave de un subgerente: nadie puede (ni el administrador) y la clave sigue intacta', async () => {
   const { admin, tablas } = crearAdmin()
   await definir(admin, SUB1, '482916')
   assertEquals((await llamar(admin, SUB2, { accion: 'restablecer', user_id: SUB1 })).status, 403)
+  assertEquals((await llamar(admin, ADMIN, { accion: 'restablecer', user_id: SUB1 })).status, 403)
+  assertEquals((await llamar(admin, ADMIN, { accion: 'restablecer', user_id: 'x' })).status, 403)
   assertEquals(tablas.clave_subgerente.length, 1)
-  assertEquals((await llamar(admin, ADMIN, { accion: 'restablecer', user_id: 'x' })).status, 400)
-  assertEquals((await llamar(admin, ADMIN, { accion: 'restablecer', user_id: SUB1 })).status, 200)
-  assertEquals(tablas.clave_subgerente.length, 0)
-  assertEquals((await mov(admin, SUB1, '482916')).status, 400) // sin clave: no sirve la anterior
-  assertEquals((await definir(admin, SUB1, '361849')).status, 200)
+  assertEquals((await mov(admin, SUB1, '482916')).status, 200) // la clave original sigue sirviendo
 })
 
 Deno.test('Estado: un subgerente consulta si ya tiene clave; otros roles no', async () => {

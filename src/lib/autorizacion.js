@@ -52,8 +52,3 @@ export async function cambiarEstadoCuenta(userId, activo) {
   return error ? leerError(error, 'No se pudo cambiar el estado de la cuenta.') : {}
 }
 
-// Administrador: borra la clave de un subgerente (por ejemplo si la olvidó)
-export async function restablecerClave(userId) {
-  const { error } = await llamar({ accion: 'restablecer', user_id: userId })
-  return error ? leerError(error, 'No se pudo restablecer la clave.') : {}
-}

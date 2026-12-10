@@ -5,7 +5,6 @@ import NumeroAnimado from '../components/NumeroAnimado'
 import { useAuth } from '../context/AuthContext'
 import { registrarLog } from '../lib/logger'
 import { restablecerPin } from '../lib/cuentas'
-import { restablecerClave } from '../lib/autorizacion'
 import { ROL_NOMBRE as ROLES, ROL_ICONO as ICONO_ROL, ROL_COLOR as rolColor } from '../lib/roles'
 
 export default function Usuarios() {
@@ -137,14 +136,6 @@ export default function Usuarios() {
     const res = await restablecerPin(u.id)
     if (res.error) { setErrorEd(res.error); return }
     setExito(`PIN de ${u.nombre} restablecido`)
-  }
-
-  async function resetearClave(u) {
-    if (!confirm(`¿Restablecer la clave de autorización de ${u.nombre}? Se borrará su clave y no podrá autorizar cambios de stock hasta que inicie sesión y cree una nueva.`)) return
-    setErrorEd('')
-    const res = await restablecerClave(u.id)
-    if (res.error) { setErrorEd(res.error); return }
-    setExito(`Clave de autorización de ${u.nombre} restablecida`)
   }
 
   return (
@@ -313,10 +304,6 @@ export default function Usuarios() {
                       className="btn-mini" style={{ '--c': 'var(--primary)', '--cs': 'var(--primary-soft)', marginRight: '6px' }}>✏️ Editar</button>
                     <button onClick={() => resetearPin(u)} title="Borra su PIN para que cree uno nuevo"
                       className="btn-mini" style={{ '--c': 'var(--info)', '--cs': 'var(--info-soft)' }}>🔐 Restablecer PIN</button>
-                    {u.rol === 'subgerente' && (
-                      <button onClick={() => resetearClave(u)} title="Borra su clave de autorización para que cree una nueva"
-                        className="btn-mini" style={{ '--c': 'var(--info)', '--cs': 'var(--info-soft)', marginLeft: '6px' }}>🔑 Restablecer clave</button>
-                    )}
                   </td>
                 </tr>
               ))}
