@@ -4,6 +4,7 @@ import { useAuth } from '../context/AuthContext'
 import PanelVentas from './PanelVentas'
 import MetaAnual from '../components/MetaAnual'
 import Revelar from '../components/Revelar'
+import PanelTrabajador from '../components/PanelTrabajador'
 
 const ACCESOS = [
   { key: 'venta', icon: '🛒', label: 'Nueva orden', destacado: true, soloOperar: true },
@@ -25,6 +26,7 @@ export default function Inicio({ onNavegar }) {
   const [pendientes, setPendientes] = useState(0)
   const esAdmin = profile?.rol === 'administrador'
   const esSubgerente = profile?.rol === 'subgerente'
+  const esTrabajador = profile?.rol === 'vendedor'
   const puedeOperar = esAdmin || profile?.rol === 'vendedor'
   // El subgerente ve el mismo panel de ventas y gráficos que el administrador (solo lectura)
   const veTablero = esAdmin || esSubgerente
@@ -67,6 +69,8 @@ export default function Inicio({ onNavegar }) {
 
       {veTablero ? (
         <PanelVentas despuesDeTarjetas={<Revelar lado="der">{accesosRapidos}</Revelar>} />
+      ) : esTrabajador ? (
+        <PanelTrabajador pendientes={pendientes} medio={accesosRapidos} />
       ) : accesosRapidos}
     </div>
   )
