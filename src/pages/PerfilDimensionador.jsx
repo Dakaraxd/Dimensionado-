@@ -4,6 +4,8 @@ import { useAuth } from '../context/AuthContext'
 import { leerError } from '../lib/cuentas'
 import { hoyChile } from '../lib/fechas'
 import NumeroAnimado from '../components/NumeroAnimado'
+import HistorialDimensionador from './HistorialDimensionador'
+import Tablero from './Tablero'
 
 // Perfil del dimensionador: una sola pantalla, sin menú. Ve cuántas planchas se vendieron hoy, las órdenes con cortes
 // que le toca preparar y, cuando las termina, avisa al cliente con un botón. No ve teléfonos ni RUT completos.
@@ -37,6 +39,7 @@ export default function PerfilDimensionador() {
   const [ordenes, setOrdenes] = useState(null)
   const [retiradas, setRetiradas] = useState([]) // retiradas de los últimos 3 días (se pueden deshacer)
   const [verRetiradas, setVerRetiradas] = useState(false)
+  const [vista, setVista] = useState('ordenes') // 'ordenes' (lo de siempre) | 'planificador' | 'historial' (ambos solo consulta)
   const [errorCarga, setErrorCarga] = useState('')
   const [accion, setAccion] = useState(null) // { id, tipo: 'avisar' | 'retirar' | 'deshacer', fase: 'confirmar' | 'enviando' }
   const [mensajes, setMensajes] = useState({}) // resultado de la última acción por orden
@@ -140,7 +143,19 @@ export default function PerfilDimensionador() {
         </button>
       </header>
 
-      <main style={{ maxWidth: '1120px', margin: '0 auto', padding: '20px 16px 48px', display: 'flex', flexDirection: 'column', gap: '20px' }}>
+      <nav className="chip-fila" aria-label="Vistas" style={{ maxWidth: '1120px', margin: '0 auto', padding: '16px 16px 0' }}>
+        <button className={`chip-x${vista === 'ordenes' ? ' activo' : ''}`} style={{ '--c': 'var(--primary)' }} onClick={() => setVista('ordenes')}>
+          ✂️ Mis órdenes
+        </button>
+        <button className={`chip-x${vista === 'historial' ? ' activo' : ''}`} style={{ '--c': 'var(--info)' }} onClick={() => setVista('historial')}>
+          📊 Historial de entregas
+        </button>
+        <button className={`chip-x${vista === 'planificador' ? ' activo' : ''}`} style={{ '--c': 'var(--green)' }} onClick={() => setVista('planificador')}>
+          📅 Planificador
+        </button>
+      </nav>
+
+      {vista === 'planificador' ? <main style={{ maxWidth: '1120px', margin: '0 auto', padding: '20px 16px 48px' }}><Tablero /></main> : vista === 'historial' ? <HistorialDimensionador /> : <main style={{ maxWidth: '1120px', margin: '0 auto', padding: '20px 16px 48px', display: 'flex', flexDirection: 'column', gap: '20px' }}>
         {errorCarga && (
           <div style={{ ...card, borderColor: 'var(--red)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px', flexWrap: 'wrap' }}>
             <p style={{ fontSize: '13px', color: 'var(--red)' }}>{errorCarga}</p>
@@ -292,7 +307,7 @@ export default function PerfilDimensionador() {
             )}
           </section>
         )}
-      </main>
+      </main>}
     </div>
   )
 }

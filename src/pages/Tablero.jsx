@@ -17,11 +17,13 @@ export default function Tablero() {
   const [guardando, setGuardando] = useState(false)
 
   const esAdmin = profile?.rol === 'administrador'
+  // El dimensionador no puede leer las órdenes directamente: recibe el calendario por una función de solo lectura
+  const esDimensionador = profile?.rol === 'dimensionador'
   // Los datos de contacto de clientes solo los ve quien opera órdenes
   const puedeVerContacto = esAdmin || profile?.rol === 'vendedor'
   const hoy = hoyChile()
 
-  useEffect(() => { fetchDias(); fetchOrdenes() }, [mes])
+  useEffect(() => { fetchDias(); fetchOrdenes() }, [mes, esDimensionador])
 
   async function fetchDias() {
     setLoading(true)
@@ -31,12 +33,20 @@ export default function Tablero() {
     const desde = `${mes.year}-${mesStr}-01`
     const hasta = `${mes.year}-${mesStr}-${String(diasEnMes).padStart(2, '0')}`
 
-    const { data } = await supabase
-      .from('vista_dias_mes')
-      .select('*')
-      .gte('fecha', desde)
-      .lte('fecha', hasta)
-      .order('fecha')
+    let data
+    if (esDimensionador) {
+      const r = await supabase.rpc('tablero_dimensionador', { p_desde: desde, p_hasta: hasta })
+      if (r.error) console.error('Error tablero dimensionador:', r.error)
+      data = r.data?.dias ?? []
+      agruparOrdenes(r.data?.ordenes ?? [])
+    } else {
+      data = (await supabase
+        .from('vista_dias_mes')
+        .select('*')
+        .gte('fecha', desde)
+        .lte('fecha', hasta)
+        .order('fecha')).data
+    }
 
     // Se arma la lista de días por aritmética de enteros (no por setDate() repetido),
     // así ningún cambio de horario de verano puede saltarse el último día del mes.
@@ -59,6 +69,7 @@ export default function Tablero() {
   }
 
   async function fetchOrdenes() {
+    if (esDimensionador) return // sus órdenes llegan junto con los días (fetchDias)
     const primerDia = aYMD(new Date(mes.year, mes.month, 1))
     const ultimoDia = aYMD(new Date(mes.year, mes.month + 1, 0))
 
@@ -86,7 +97,11 @@ export default function Tablero() {
       return
     }
 
-    const agrupadas = (data ?? []).reduce((acc, o) => {
+    agruparOrdenes(data ?? [])
+  }
+
+  function agruparOrdenes(lista) {
+    const agrupadas = lista.reduce((acc, o) => {
       const key = o.fecha_agendada
       if (!key) return acc
       if (!acc[key]) acc[key] = []
