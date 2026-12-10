@@ -514,3 +514,19 @@ div[style*="var(--green-soft)"] { animation: entra-subiendo 0.3s ease-out backwa
 .btn-mini { background: transparent; border: 1px solid var(--border); color: var(--text2); border-radius: 99px; padding: 4px 12px; font-size: 12px; font-weight: 600; transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease, transform 0.1s ease; }
 .btn-mini:hover { border-color: var(--c, var(--primary)); color: var(--c, var(--primary)); background: var(--cs, var(--primary-soft)); }
 @media (prefers-reduced-motion: reduce) { .btn-mini { transition: none; } }
+
+/* Ojito de la contraseña: parpadea al cambiar y la raya se dibuja de una pasada */
+.ojo-btn { transition: transform 0.15s ease, background 0.2s ease, color 0.2s ease; }
+.ojo-btn:hover { background: var(--bg3) !important; transform: scale(1.1); }
+.ojo-btn:not(:disabled):active { transform: scale(0.88); }
+.ojo-icono { overflow: visible; }
+.ojo-icono .ojo-parpado { transform-box: fill-box; transform-origin: center; animation: ojo-parpadeo 0.32s ease-out; }
+.ojo-icono .ojo-pupila { transform-box: fill-box; transform-origin: center; animation: ojo-pupila 0.4s ease-out; }
+.ojo-icono .ojo-raya { stroke-dasharray: 26; animation: ojo-raya 0.3s ease-out 0.05s backwards; }
+@keyframes ojo-parpadeo { 0% { transform: scaleY(1); } 40% { transform: scaleY(0.12); } 100% { transform: scaleY(1); } }
+@keyframes ojo-pupila { 0% { transform: scale(1); } 45% { transform: scale(0.3); } 100% { transform: scale(1); } }
+@keyframes ojo-raya { from { stroke-dashoffset: 26; } to { stroke-dashoffset: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .ojo-btn, .ojo-btn:hover, .ojo-btn:not(:disabled):active { transition: none; transform: none; }
+  .ojo-icono .ojo-parpado, .ojo-icono .ojo-pupila, .ojo-icono .ojo-raya { animation: none; }
+}
