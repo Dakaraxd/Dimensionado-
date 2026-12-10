@@ -104,7 +104,7 @@ export default function Ordenes({ onNuevaVenta }) {
     <div style={{ color: 'var(--text1)' }}>
       <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', marginBottom: '20px', gap: '12px', flexWrap: 'wrap' }}>
         <div>
-          <h2 style={{ fontSize: '20px', fontWeight: '500', marginBottom: '4px' }}>Registro de salida</h2>
+          <h2 style={{ fontSize: '20px', fontWeight: '500', marginBottom: '4px' }}>Órdenes en espera</h2>
           <p style={{ fontSize: '13px', color: 'var(--text3)' }}>{ordenes.length} orden{ordenes.length !== 1 ? 'es' : ''} en espera de boleta</p>
         </div>
         {puedeOperar && onNuevaVenta && (

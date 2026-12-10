@@ -27,7 +27,7 @@ const GRUPOS = [
     items: [
       { key: 'stock', icon: '📦', label: 'Stock' },
       { key: 'venta', icon: '🛒', label: 'Nueva orden', soloOperar: true },
-      { key: 'ordenes', icon: '🕐', label: 'Registro de salida' },
+      { key: 'ordenes', icon: '🕐', label: 'Órdenes en espera' },
     ],
   },
   {

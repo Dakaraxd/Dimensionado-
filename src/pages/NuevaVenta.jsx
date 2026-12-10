@@ -395,7 +395,7 @@ export default function NuevaVenta({ onNavegar }) {
             {venta.fecha && <p>📅 Taller: {formatoDia(venta.fecha)}</p>}
           </div>
           {venta.enEspera && (
-            <p style={{ fontSize: '12px', color: 'var(--amber)', marginBottom: '16px', lineHeight: 1.5 }}>⏸ El stock aún no se descuenta. Cuando el cliente pague, ingresa la boleta en <strong>Registro de salida</strong> para aprobarla. <strong>Si no se paga hoy, se cancela automáticamente a las 00:00.</strong></p>
+            <p style={{ fontSize: '12px', color: 'var(--amber)', marginBottom: '16px', lineHeight: 1.5 }}>⏸ El stock aún no se descuenta. Cuando el cliente pague, ingresa la boleta en <strong>Órdenes en espera</strong> para aprobarla. <strong>Si no se paga hoy, se cancela automáticamente a las 00:00.</strong></p>
           )}
           {venta.fecha && venta.fecha !== hoy && !venta.enEspera && (
             <p style={{ fontSize: '12px', color: 'var(--amber)', marginBottom: '16px' }}>📞 Recuerda avisarle al cliente el día de entrega.</p>
@@ -406,7 +406,7 @@ export default function NuevaVenta({ onNavegar }) {
               {generandoPdf ? 'Generando PDF...' : '⬇ Descargar PDF de la orden'}
             </button>
             <button onClick={reiniciar} style={btnPrimario}>+ Nueva orden</button>
-            {venta.enEspera && <button onClick={() => onNavegar?.('ordenes')} style={btnSecundario}>Ir a Registro de salida</button>}
+            {venta.enEspera && <button onClick={() => onNavegar?.('ordenes')} style={btnSecundario}>Ir a Órdenes en espera</button>}
             {venta.cortes && <button onClick={() => onNavegar?.('reportes', 'dimensionado')} style={btnSecundario}>Ver historial de dimensionado</button>}
             <button onClick={() => onNavegar?.('inicio')} style={btnSecundario}>Ir al inicio</button>
           </div>
@@ -726,7 +726,7 @@ export default function NuevaVenta({ onNavegar }) {
             <button onClick={() => ir(cortes ? 'dia' : 'cortes')} style={btnSecundario} disabled={guardando}>← Volver</button>
             <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
               <button onClick={() => guardarOrden(true)} disabled={guardando}
-                title="El cliente aún no paga: queda en Registro de salida y no se descuenta stock"
+                title="El cliente aún no paga: queda en Órdenes en espera y no se descuenta stock"
                 style={{ background: 'var(--bg3)', color: 'var(--text2)', border: '1px solid var(--border)', borderRadius: '8px', padding: '10px 20px', fontSize: '13px', fontWeight: '500', opacity: guardando ? 0.7 : 1 }}>
                 ⏸ Dejar en espera
               </button>

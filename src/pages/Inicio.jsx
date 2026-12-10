@@ -8,7 +8,7 @@ import Revelar from '../components/Revelar'
 const ACCESOS = [
   { key: 'venta', icon: '🛒', label: 'Nueva orden', destacado: true, soloOperar: true },
   { key: 'stock', icon: '📦', label: 'Stock' },
-  { key: 'ordenes', icon: '🕐', label: 'Registro de salida', conBadge: true },
+  { key: 'ordenes', icon: '🕐', label: 'Órdenes en espera', conBadge: true },
   { key: 'tablero', icon: '📅', label: 'Planificador' },
   { key: 'reportes', icon: '📊', label: 'Reportes' },
 ]
