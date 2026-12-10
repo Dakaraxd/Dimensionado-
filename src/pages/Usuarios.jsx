@@ -300,10 +300,15 @@ export default function Usuarios() {
                     <span style={{ whiteSpace: 'nowrap' }}>{new Date(u.creado_en).toLocaleDateString('es-CL')}</span>
                   </td>
                   <td style={{ padding: '12px 16px', whiteSpace: 'nowrap' }}>
+                    {(u.rol === 'administrador' || u.rol === 'subgerente') && u.id !== user?.id ? (
+                      // Los administradores y subgerentes los gestiona un subgerente (la base de datos también lo exige)
+                      <span style={{ fontSize: '12px', color: 'var(--text3)' }}>🔒 Lo gestiona un subgerente</span>
+                    ) : (<>
                     <button onClick={() => { setEditando({ id: u.id, nombre: u.nombre ?? '', rol: u.rol, activo: u.activo !== false }); setErrorEd(''); setExito('') }}
                       className="btn-mini" style={{ '--c': 'var(--primary)', '--cs': 'var(--primary-soft)', marginRight: '6px' }}>✏️ Editar</button>
                     <button onClick={() => resetearPin(u)} title="Borra su PIN para que cree uno nuevo"
                       className="btn-mini" style={{ '--c': 'var(--info)', '--cs': 'var(--info-soft)' }}>🔐 Restablecer PIN</button>
+                    </>)}
                   </td>
                 </tr>
               ))}
