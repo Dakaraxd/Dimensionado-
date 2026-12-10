@@ -3,6 +3,7 @@ import { useAuth } from '../context/AuthContext'
 import { supabase } from '../lib/supabase'
 import { leerCuentas, quitarCuenta, olvidarEquipo } from '../lib/cuentas'
 import { ListaCuentas, PinDialogo } from '../components/CuentasRapidas'
+import CampoClave from '../components/CampoClave'
 
 export default function Login() {
   const { signIn } = useAuth()
@@ -142,12 +143,10 @@ export default function Login() {
               <label style={{ display: 'block', fontSize: '13px', color: 'var(--text2)', marginBottom: '6px' }}>
                 Contraseña
               </label>
-              <input
-                type="password"
+              <CampoClave
                 value={password}
                 onChange={e => setPassword(e.target.value)}
                 required
-                placeholder="••••••••"
               />
             </div>
 

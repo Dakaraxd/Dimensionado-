@@ -64,7 +64,7 @@ async function verificarClave(admin: Admin, subgerenteId: string, clave: string,
 //   lista        (administrador o vendedor) → subgerentes activos que ya tienen clave
 //   estado       (subgerente)     → ¿ya tengo clave?
 //   definir      (subgerente)     → crea o cambia SU clave (6 dígitos; pide la actual si ya tiene)
-//   restablecer  (administrador)  → borra la clave de un subgerente (la olvidó)
+//   restablecer  (nadie)          → deshabilitado: el administrador no puede tocar la clave de un subgerente
 //   movimiento   (administrador o vendedor) → registra un movimiento de inventario;
 //                 merma y ajuste exigen la clave de un subgerente, ingreso y devolución no
 //   lista_subgerentes / estado_subgerente (subgerente) → ver y activar/desactivar cuentas de subgerente
@@ -176,15 +176,8 @@ export async function manejar(req: Request, admin: Admin, usuarioId: string, aho
     }
 
     if (accion === 'restablecer') {
-      if (!esAdmin) return json({ error: 'Solo un administrador puede restablecer una clave.' }, 403)
-      if (typeof cuerpo.user_id !== 'string' || !UUID.test(cuerpo.user_id)) return json({ error: 'Usuario no válido.' }, 400)
-      const { error } = await admin.from('clave_subgerente').delete().eq('user_id', cuerpo.user_id)
-      if (error) throw error
-      await admin.from('logs').insert({
-        usuario_id: usuarioId, usuario_nombre: yo.nombre, accion: 'EDITAR', entidad: 'usuario',
-        detalle: { cambio: 'Clave de autorización restablecida', usuario_id: cuerpo.user_id }
-      })
-      return json({ ok: true })
+      // La clave de un subgerente no la puede borrar ni cambiar nadie más (ni siquiera un administrador)
+      return json({ error: 'La clave de un subgerente no se puede restablecer desde aquí.' }, 403)
     }
 
     if (accion === 'movimiento') {
