@@ -300,7 +300,7 @@ export default function Usuarios() {
                     <span style={{ whiteSpace: 'nowrap' }}>{new Date(u.creado_en).toLocaleDateString('es-CL')}</span>
                   </td>
                   <td style={{ padding: '12px 16px', whiteSpace: 'nowrap' }}>
-                    {(u.rol === 'administrador' || u.rol === 'subgerente') && u.id !== user?.id ? (
+                    {u.rol === 'administrador' || u.rol === 'subgerente' ? (
                       // Los administradores y subgerentes los gestiona un subgerente (la base de datos también lo exige)
                       <span style={{ fontSize: '12px', color: 'var(--text3)' }}>🔒 Lo gestiona un subgerente</span>
                     ) : (<>

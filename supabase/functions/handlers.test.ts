@@ -307,7 +307,7 @@ Deno.test('Restablecer PIN: solo un administrador; borra el PIN y los equipos de
   assertEquals((await leer(await pinDispositivo(post({ accion: 'registrar', pin: '7351' }), admin, U2))).status, 200)
 })
 
-Deno.test('Restablecer PIN: un administrador no toca el de otro administrador ni el de un subgerente (solo el suyo); un subgerente sí', async () => {
+Deno.test('Restablecer PIN: un administrador no toca el de otro administrador, el de un subgerente ni el suyo; un subgerente sí', async () => {
   const U3 = '33333333-3333-3333-3333-333333333333'
   const U4 = '44444444-4444-4444-4444-444444444444'
   const { admin, tablas } = crearAdmin()
@@ -316,7 +316,7 @@ Deno.test('Restablecer PIN: un administrador no toca el de otro administrador ni
   assertEquals((await leer(await pinDispositivo(post({ accion: 'restablecer', user_id: U3 }), admin, U1))).status, 403) // admin → otro admin
   assertEquals((await leer(await pinDispositivo(post({ accion: 'restablecer', user_id: U4 }), admin, U1))).status, 403) // admin → subgerente
   assertEquals(tablas.pin_usuario.length, 1)
-  assertEquals((await leer(await pinDispositivo(post({ accion: 'restablecer', user_id: U1 }), admin, U1))).status, 200) // admin → él mismo
+  assertEquals((await leer(await pinDispositivo(post({ accion: 'restablecer', user_id: U1 }), admin, U1))).status, 403) // admin → él mismo
   assertEquals((await leer(await pinDispositivo(post({ accion: 'restablecer', user_id: U3 }), admin, U4))).status, 200) // subgerente → admin
   assertEquals(tablas.pin_usuario.length, 0)
 })

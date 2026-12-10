@@ -89,14 +89,14 @@ export async function manejar(req: Request, admin: Admin, usuarioId: string, aho
     }
 
     // Un administrador borra el PIN de una persona (por ejemplo si lo olvidó) y desvincula sus equipos.
-    // Un administrador no puede hacerlo con otro administrador ni con un subgerente (solo con el suyo propio);
+    // Un administrador no puede hacerlo con otro administrador, con un subgerente ni con el suyo propio;
     // a esas cuentas las gestiona un subgerente.
     // Después ella crea uno nuevo iniciando sesión con su contraseña.
     if (accion === 'restablecer') {
       if (typeof user_id !== 'string' || !UUID.test(user_id)) return json({ error: 'Usuario no válido.' }, 400)
       const { data: yo } = await admin.from('profiles').select('rol, nombre').eq('id', usuarioId).maybeSingle()
       if (yo?.rol !== 'administrador' && yo?.rol !== 'subgerente') return json({ error: 'Solo un administrador puede restablecer un PIN.' }, 403)
-      if (yo.rol === 'administrador' && user_id !== usuarioId) {
+      if (yo.rol === 'administrador') {
         const { data: destino } = await admin.from('profiles').select('rol').eq('id', user_id).maybeSingle()
         if (destino?.rol === 'administrador' || destino?.rol === 'subgerente') {
           return json({ error: 'El PIN de un administrador o de un subgerente solo lo puede restablecer un subgerente.' }, 403)
